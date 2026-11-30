@@ -72,11 +72,11 @@ class DownloadAll:
 
         for file in self.dependency_files:
             flag = self.target_folder / file.name
-            if flag.exists():
+            contents = file.read_text()
+            if flag.exists() and flag.read_text() == contents:
                 continue
 
-            with open(file, "r") as fl:
-                lines = fl.readlines()
+            lines = contents.splitlines()
 
             for line in lines:
                 package = line.strip()
@@ -84,14 +84,14 @@ class DownloadAll:
                     self.install_package(package)
 
             if self.error == 0:
-                flag.touch()
+                flag.write_text(contents)
 
         self.clean_packages(self.target_folder)
         print("Error code: ", self.error)
         return self.error
 
     def install_package(self, package):
-        if sys.platform == "darwin" and package.startswith("aequilibrae=="):
+        if sys.platform == "darwin" and package.startswith(("aequilibrae==", "aequilibrae[")):
             reps = self.build_aequilibrae_macos(package)
             for line in reps:
                 log_message(str(line))
@@ -250,7 +250,8 @@ class DownloadAll:
                 )
                 return output
 
-            output.extend(self.install_wheel(wheels[0]))
+            extras = "[create]" if package.startswith("aequilibrae[create]") else ""
+            output.extend(self.install_wheel(wheels[0], extras))
             return output
         finally:
             shutil.rmtree(build_folder, ignore_errors=True)
@@ -272,7 +273,7 @@ class DownloadAll:
 
         return None
 
-    def install_wheel(self, wheel):
+    def install_wheel(self, wheel, extras=""):
         """Install a wheel and its runtime dependencies into the plugin package directory."""
         Path(self.target_folder).mkdir(parents=True, exist_ok=True)
         python = str(self.find_python())
@@ -281,7 +282,7 @@ class DownloadAll:
             "-m",
             "pip",
             "install",
-            str(wheel),
+            f"{wheel}{extras}",
             "--target",
             str(self.target_folder),
             "--constraint",

@@ -1,6 +1,6 @@
 [general]
 name=qaequilibrae
-qgisMinimumVersion=3.40
+qgisMinimumVersion=4.0
 qgisMaximumVersion=4.99.0
 supportsQt6=True
 description=Transportation modeling toolbox for QGIS

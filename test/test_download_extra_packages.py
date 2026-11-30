@@ -12,7 +12,8 @@ def _captured_command(mocker, python, uv_available):
     calls = []
     mocker.patch.object(DownloadAll, "execute", side_effect=lambda command: calls.append(command) or [])
 
-    DownloadAll().install_package("aequilibrae==1.7.0")
+    installer = DownloadAll()
+    installer.install_package(installer.dependency_files[-1].read_text().strip())
     return calls[0]
 
 
