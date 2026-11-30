@@ -193,7 +193,9 @@ class TrafficAssignmentDialog(BaseDialog):
                     self.tbl_core_list.clearSelection()
                     selection = self.tbl_core_list.selectionModel()
                     model = selection.model()
-                    names = [model.index(row, 0).data() for row in range(model.rowCount(self.tbl_core_list.rootIndex()))]
+                    names = [
+                        model.index(row, 0).data() for row in range(model.rowCount(self.tbl_core_list.rootIndex()))
+                    ]
                     flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
                     for core in cores:
                         selection.select(selection.model().index(names.index(core), 0), flags)
