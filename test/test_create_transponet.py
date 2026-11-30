@@ -105,7 +105,8 @@ def test_dialog(ae, folder_path):
     dialog.create_net()
 
     # Test assertions
-    project = dialog.worker_thread.project
+    assert dialog.worker_thread.error is None
+    project = ae.project
     project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
@@ -122,7 +123,7 @@ def test_dialog(ae, folder_path):
 
 
 def test_dialog_opens_the_model_it_creates(ae, folder_path):
-    """The procedure leaves the new project open, so the panel takes it over from there"""
+    """The panel reopens the new project on the UI thread."""
     load_test_layer(folder_path, "node")
     load_test_layer(folder_path, "link")
 
@@ -133,7 +134,8 @@ def test_dialog_opens_the_model_it_creates(ae, folder_path):
 
     dialog.create_net()
 
-    assert ae.project is dialog.worker_thread.project
+    assert dialog.worker_thread.error is None
+    assert str(ae.project.project_base_path) == dialog.worker_thread.proj_folder
     assert ae.available_scenarios == ["root"]
     assert {"links", "nodes"} <= set(ae.layers)
     assert ae.projectManager.count() == 1
@@ -159,10 +161,8 @@ def test_dialog_bringing_extra_field_from_layer(ae, folder_path):
 
     dialog.create_net()
 
-    project = Project()
-    project.open(dialog.worker_thread.proj_folder)
-
-    project_links = project.network.links.data
+    assert dialog.worker_thread.error is None
+    project_links = ae.project.tables.links.data
     assert sorted(project_links["matrix_ab"].tolist()) == [17, 19, 32, 42, 50]
 
 
@@ -182,10 +182,8 @@ def test_dialog_initializing_link_id(ae, folder_path):
 
     assert dialog.link_fields["link_id"] == -1
 
-    project = Project()
-    project.open(dialog.worker_thread.proj_folder)
-
-    project_links = project.network.links.data
+    assert dialog.worker_thread.error is None
+    project_links = ae.project.tables.links.data
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
 
 
@@ -205,7 +203,8 @@ def test_procedure(ae, folder_path):
 
     dialog.doWork()
 
-    project = dialog.project
+    assert dialog.error is None
+    project = Project(proj_folder)
     project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
@@ -236,9 +235,8 @@ def test_procedure_without_link_id(ae, folder_path):
 
     dialog.doWork()
 
-    project = Project()
-    project.open(proj_folder)
-
-    project_links = project.network.links.data
-    assert project_links.shape[0] == 5
-    assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
+    assert dialog.error is None
+    with Project(proj_folder) as project:
+        project_links = project.tables.links.data
+        assert project_links.shape[0] == 5
+        assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]

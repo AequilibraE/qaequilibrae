@@ -337,13 +337,20 @@ class CreatesTranspoNetDialog(QtWidgets.QDialog, FORM_CLASS):
             self.progress_bridge.progress_updated.emit(val[1])
         elif val[0] == "finished":
             self.progress_bridge.finished.emit()
-            from qaequilibrae.modules.menu_actions.load_project_action import show_project_in_panel
+            from qaequilibrae.modules.menu_actions.load_project_action import _run_load_project_from_path
 
-            self.qgis_project.project = self.worker_thread.project
-            show_project_in_panel(self.qgis_project, self.worker_thread.proj_folder)
+            try:
+                if self.worker_thread.error:
+                    self.qgis_project.iface_error_message(self.worker_thread.error)
+                    return
+                _run_load_project_from_path(self.qgis_project, self.worker_thread.proj_folder)
+            except Exception as error:
+                self.qgis_project.iface_error_message(str(error))
+                return
+            finally:
+                self.exit_procedure()
 
             if self.worker_thread.report:
                 dlg2 = ReportDialog(self.iface, self.worker_thread.report)
                 dlg2.show()
                 dlg2.exec()
-            self.exit_procedure()
