@@ -97,13 +97,15 @@ def test_select_elements(ae_with_project, mocker, element):
     field_names = [field.name() for field in layer.fields()]
     assert "matrix_data" in field_names
 
-    metrics = [round(feat["matrix_data"], 0) for feat in layer.getFeatures()]
-    assert metrics == [0.0, 6.0, 4.0]
+    core = dialog.data_to_show[dialog.mat_list.currentText()]
 
-    # Simulate we're clicking directly to the layer
-    layer.selectByExpression('"zone_id" = 3')
+    def check_selection(index):
+        values = core[index, :] if element == "row" else core[:, index]
+        expected = dict(zip(dialog.indices, values))
+        for feature in layer.getFeatures():
+            assert feature["matrix_data"] == pytest.approx(expected[feature["zone_id"]])
 
-    metrics2 = [round(feat["matrix_data"], 0) for feat in layer.getFeatures()]
-    assert metrics2 == [4.0, 10.0, 0.0]
-
-    assert metrics != metrics2
+    check_selection(0)
+    zone = dialog.indices[2]
+    layer.selectByExpression(f'"zone_id" = {zone}')
+    check_selection(2)

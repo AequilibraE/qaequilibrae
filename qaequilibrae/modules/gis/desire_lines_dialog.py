@@ -1,6 +1,5 @@
 from os.path import dirname, join
 
-import pandas as pd
 import qgis
 from qgis.PyQt.QtCore import Qt, QSize
 from qgis.PyQt.QtWidgets import QTableWidgetItem, QWidget, QHBoxLayout, QCheckBox
@@ -27,10 +26,6 @@ class DesireLinesDialog(BaseDialog):
         self.path = standard_path()
         self.zones = None
         self.columns = None
-        if self.qgis_project.project is None:
-            self.proj_matrices = pd.DataFrame([])
-        else:
-            self.proj_matrices = list_matrices(self.qgis_project.project)
         self.logger = get_logger(__name__)
 
         self.resize(389, 385)
@@ -56,7 +51,8 @@ class DesireLinesDialog(BaseDialog):
         self.set_show_matrices()
 
     def list_matrices(self):
-        self.cob_matrices.addItems(self.proj_matrices["file_name"].tolist())
+        if self.project is not None:
+            self.cob_matrices.addItems(list_matrices(self.project)["file_name"].tolist())
         for key in self.qgis_project.matrices.keys():
             self.cob_matrices.addItem(str(key), key)
 
