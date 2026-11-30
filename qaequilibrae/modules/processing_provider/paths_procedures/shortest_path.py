@@ -20,7 +20,6 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QMetaType
 
-from qaequilibrae.modules.common_tools.writable_dataframe import make_writable_network_dataframe
 from qaequilibrae.modules.processing_provider.project_algorithm import ProcessingAlgorithm
 
 
@@ -73,8 +72,7 @@ def compute_shortest_path(
 ) -> ShortestPathResult:
     """Compute the lowest-cost path from a tabular AequilibraE network."""
     import numpy as np
-    from aequilibrae.paths import Graph
-    from aequilibrae.paths.results import PathResults
+    from aequilibrae.routing import Network
 
     mode = mode.strip()
     cost_field = cost_field.lower()
@@ -82,33 +80,30 @@ def compute_shortest_path(
         raise ShortestPathError("A mode is required")
 
     mode_network = _network_for_mode(network, mode, cost_field)
-    if centroid_node_ids is None:
-        centroids = np.asarray([mode_network["a_node"].iloc[0]], dtype=np.int64)
-    else:
-        centroids = np.asarray(tuple(centroid_node_ids), dtype=np.int64)
-        if not centroids.size:
-            raise ShortestPathError("At least one centroid node is required when centroid flows are blocked")
+    centroids = None if centroid_node_ids is None else np.asarray(tuple(centroid_node_ids), dtype=np.int64)
+    if centroids is not None and not centroids.size:
+        raise ShortestPathError("At least one centroid node is required when centroid flows are blocked")
 
-    graph = Graph()
-    graph.network = mode_network
-    graph.prepare_graph(centroids)
-
-    excluded_link_ids = list(excluded_link_ids)
+    routing = Network(mode_network, centroids=centroids)
+    graph = routing.build_graph(mode, cost_field, block_centroid_flows=centroids is not None)
+    costs = routing.field_values(cost_field).copy()
+    excluded_link_ids = tuple(excluded_link_ids)
     if excluded_link_ids:
-        graph.exclude_links(excluded_link_ids)
+        costs[np.isin(routing.mapping.link_ids, excluded_link_ids)] = np.inf
+        graph.set_costs(costs)
 
-    graph.set_graph(cost_field)
-    graph.set_skimming([cost_field])
-    graph.set_blocked_centroid_flows(centroid_node_ids is not None)
-
-    results = PathResults()
-    results.prepare(graph)
-    results.compute_path(from_node, to_node)
-
-    if results.path is None:
+    links = graph.compute_path(from_node, to_node).get_network_links()
+    if links is None:
         raise ShortestPathError(f"No path between {from_node} and {to_node}")
 
-    return ShortestPathResult(_path_segments(results, graph, cost_field))
+    link_ids, directions = links
+    records = routing.links.set_index("link_id")
+    segments = []
+    for link_id, direction, cost in zip(link_ids, directions, costs[routing.mapping.link_index(link_ids, directions)]):
+        row = records.loc[link_id]
+        a_node, b_node = (row.a_node, row.b_node) if direction == 1 else (row.b_node, row.a_node)
+        segments.append(PathSegment(int(link_id), int(a_node), int(b_node), int(direction), float(cost)))
+    return ShortestPathResult(tuple(segments))
 
 
 def _network_for_mode(network, mode, cost_field):
@@ -127,34 +122,7 @@ def _network_for_mode(network, mode, cost_field):
     # AequilibraE uses directional costs when the optional AB/BA fields are present.
     directional_costs = [field for field in (f"{cost_field}_ab", f"{cost_field}_ba") if field in network.columns]
     columns = ["link_id", "a_node", "b_node", "direction", cost_field, *directional_costs]
-    return make_writable_network_dataframe(network[columns])
-
-
-def _path_segments(results, graph, cost_field) -> tuple[PathSegment, ...]:
-    """Translate AequilibraE's internal node positions back to model IDs."""
-    path = tuple(zip(results.path, results.path_link_directions, strict=True))
-    path_keys = {int(link_id) * int(direction) for link_id, direction in path}
-    records = {}
-    for _, record in graph.graph.iterrows():
-        key = int(record["link_id"]) * int(record["direction"])
-        if key in path_keys:
-            records[key] = record
-
-    segments = []
-    for link_id, direction in path:
-        record = records.get(int(link_id) * int(direction))
-        if record is None:
-            raise ShortestPathError(f"Could not find directed link {link_id} in the routing graph")
-        segments.append(
-            PathSegment(
-                link_id=int(record["link_id"]),
-                a_node=int(graph.all_nodes[int(record["a_node"])]),
-                b_node=int(graph.all_nodes[int(record["b_node"])]),
-                direction=int(record["direction"]),
-                cost=float(record[cost_field]),
-            )
-        )
-    return tuple(segments)
+    return network[columns]
 
 
 class ShortestPath(ProcessingAlgorithm):

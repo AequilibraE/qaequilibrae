@@ -52,22 +52,27 @@ def _run_skimming(
     configuration: SkimmingConfiguration,
     feedback: QgsProcessingFeedback | None,
 ) -> dict[str, str]:
-    from aequilibrae.paths import NetworkSkimming as SkimmingProcedure
+    import numpy as np
+    from aequilibrae.routing import NetworkSkimming as SkimmingProcedure
 
     push_info(feedback, "Opening AequilibraE project")
     with borrow_project(project_folder) as project:
         _check_canceled(feedback)
         _check_output_names(project, configuration)
         mode = configuration["mode"]
-        project.network.build_graphs(modes=[mode])
-        graph = project.network.graphs[mode]
-        if configuration["trace_all_nodes"]:
-            graph.prepare_graph(graph.all_nodes)
-        graph.set_graph(configuration["cost_field"])
-        graph.set_blocked_centroid_flows(configuration["block_centroid_flows"])
+        network = project.road.build_network(modes=[mode])
+        cost_field = configuration["cost_field"]
+        graph = network.build_graph(
+            mode,
+            cost_field,
+            centroids=network.mapping.node_ids if configuration["trace_all_nodes"] else None,
+            block_centroid_flows=configuration["block_centroid_flows"],
+            skimming=configuration["skim_fields"],
+        )
         if configuration["excluded_links"]:
-            graph.exclude_links(configuration["excluded_links"])
-        graph.set_skimming(configuration["skim_fields"])
+            costs = network.field_values(cost_field).copy()
+            costs[np.isin(network.mapping.link_ids, configuration["excluded_links"])] = np.inf
+            graph.set_costs(costs)
 
         skimming = SkimmingProcedure(graph)
         connect_progress(skimming, feedback)
@@ -78,8 +83,15 @@ def _run_skimming(
         _check_canceled(feedback)
         push_info(feedback, "Saving network skim matrix")
         matrix_name = configuration["matrix_name"]
-        skimming.save_to_project(matrix_name, project=project)
-        matrix_path = Path(project.matrices.fldr) / f"{matrix_name}.omx"
+        filename = f"{matrix_name}.omx"
+        project.matrices.save_matrix(
+            filename,
+            skimming.results.skims,
+            procedure="Network skimming",
+            procedure_id=skimming.procedure_id,
+            timestamp=skimming.procedure_date,
+        )
+        matrix_path = project.matrices.folder / filename
 
     push_info(feedback, f"Saved network skim matrix as {matrix_name}")
     return {
@@ -98,7 +110,7 @@ def _check_output_names(project: Any, configuration: SkimmingConfiguration) -> N
     name = configuration["matrix_name"]
     if Path(name).name != name or "\\" in name:
         raise SkimmingError("Matrix names must not contain directory separators")
-    if project.matrices.check_exists(name) or (Path(project.matrices.fldr) / f"{name}.omx").exists():
+    if project.matrices.file_exists(f"{name}.omx"):
         raise SkimmingError(f"Matrix '{name}' already exists")
 
 

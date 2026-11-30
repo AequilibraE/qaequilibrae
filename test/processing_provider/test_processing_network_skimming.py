@@ -1,11 +1,21 @@
 import openmatrix as omx
 import pytest
+from aequilibrae import Project
 from aequilibrae.context import get_active_project
+from aequilibrae.examples import create_example
 from qgis.core import QgsProcessingContext, QgsProcessingException, QgsProcessingFeedback
 
 from qaequilibrae.modules.processing_provider.paths_procedures import network_skimming as operation
 from qaequilibrae.modules.processing_provider.paths_procedures.network_skimming import NetworkSkimming
 from qaequilibrae.modules.processing_provider.project_algorithm import ProjectAlgorithm
+
+
+@pytest.fixture
+def project_path(tmp_path):
+    path = tmp_path / "model"
+    with create_example(path):
+        pass
+    return path
 
 
 def _parameters(project_path, **overrides):
@@ -33,10 +43,7 @@ def _run(parameters):
     return outputs
 
 
-def test_network_skimming_runs_from_processing_parameters(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_runs_from_processing_parameters(project_path):
     outputs = _run(_parameters(project_path))
 
     assert outputs[NetworkSkimming.OUTPUT_MATRIX_NAME] == "processing_skims"
@@ -45,83 +52,53 @@ def test_network_skimming_runs_from_processing_parameters(sf_project):
         assert matrix["distance"].shape[0] > 0
 
 
-def test_network_skimming_registers_the_matrix_in_the_project(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_registers_the_matrix_in_the_project(project_path):
     outputs = _run(_parameters(project_path))
 
-    from aequilibrae import Project
-
-    project = Project()
-    project.open(project_path)
-    try:
-        assert "processing_skims" in project.matrices.list()["name"].tolist()
-    finally:
-        project.close()
+    with Project(project_path) as project:
+        assert "processing_skims.omx" in project.matrices.list().index
     assert outputs[NetworkSkimming.OUTPUT_MATRIX_FOLDER]
 
 
-def test_network_skimming_borrows_an_open_project_and_keeps_it_active(sf_project):
-    project = sf_project.project
-    outputs = operation.run_network_skimming(_parameters(project.project_base_path), project=project)
-
-    assert get_active_project() is project
+def test_network_skimming_borrows_an_open_project_and_keeps_it_active(project_path):
+    with Project(project_path) as project:
+        outputs = operation.run_network_skimming(_parameters(project_path), project=project)
+        assert get_active_project() is project
     assert outputs[NetworkSkimming.OUTPUT_MATRIX_NAME] == "processing_skims"
 
 
-def test_network_skimming_can_trace_all_nodes(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_can_trace_all_nodes(project_path):
     _run(_parameters(project_path, TRACE_ALL_NODES=True, BLOCK_CENTROID_FLOWS=False))
 
 
-def test_network_skimming_rejects_blocked_flows_between_all_nodes(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_rejects_blocked_flows_between_all_nodes(project_path):
     with pytest.raises(QgsProcessingException, match="all nodes"):
         _run(_parameters(project_path, TRACE_ALL_NODES=True, BLOCK_CENTROID_FLOWS=True))
 
 
-def test_network_skimming_requires_at_least_one_skim_field(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_requires_at_least_one_skim_field(project_path):
     with pytest.raises(QgsProcessingException, match="skim field"):
         _run(_parameters(project_path, SKIM_FIELDS="  "))
 
 
-def test_network_skimming_rejects_an_existing_matrix(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
+def test_network_skimming_rejects_an_existing_matrix(project_path):
     _run(_parameters(project_path))
 
     with pytest.raises(QgsProcessingException, match="already exists"):
         _run(_parameters(project_path))
 
 
-def test_network_skimming_parses_excluded_links(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_parses_excluded_links(project_path):
     outputs = _run(_parameters(project_path, EXCLUDED_LINKS="4, 14"))
     assert outputs[NetworkSkimming.OUTPUT_MATRIX_NAME]
 
 
-def test_network_skimming_rejects_non_integer_excluded_links(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_rejects_non_integer_excluded_links(project_path):
     with pytest.raises(QgsProcessingException, match="integers"):
         _run(_parameters(project_path, EXCLUDED_LINKS="4,not-a-link"))
 
 
-def test_network_skimming_reports_progress(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
-
+def test_network_skimming_reports_progress(project_path):
     algorithm = NetworkSkimming()
     algorithm.initAlgorithm()
     feedback = QgsProcessingFeedback()
@@ -134,17 +111,8 @@ def test_network_skimming_reports_progress(sf_project):
     assert seen == sorted(seen)
 
 
-def test_network_skimming_gives_the_project_record_a_description(sf_project):
-    project_path = sf_project.project.project_base_path
-    sf_project.project.close()
+def test_network_skimming_records_its_procedure_in_omx_metadata(project_path):
     _run(_parameters(project_path))
 
-    from aequilibrae import Project
-
-    project = Project()
-    project.open(project_path)
-    try:
-        record = project.matrices.get_record("processing_skims")
-        assert record.procedure == "Network skimming"
-    finally:
-        project.close()
+    with Project(project_path) as project:
+        assert project.matrices.list().loc["processing_skims.omx", "procedure"] == "Network skimming"
