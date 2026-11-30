@@ -1,7 +1,5 @@
-import importlib.util as iutil
-import sys
-from os.path import join
 from pathlib import Path
+from shutil import copyfile
 
 from qgis.core import Qgis, QgsProcessingException, QgsProcessingParameterEnum, QgsProcessingParameterFile
 
@@ -39,10 +37,9 @@ class ExportMatrix(ProcessingAlgorithm):
         )
 
     def processAlgorithm(self, parameters, context, feedback):
-        if iutil.find_spec("aequilibrae") is None:
-            sys.exit(self.tr("AequilibraE module not found"))
-
-        from aequilibrae.matrix import AequilibraeMatrix
+        import pandas as pd
+        from aequilibrae.matrix import from_file
+        from scipy.sparse import coo_array
 
         output_format = ("csv", "omx")[parameters["output_format"]]
         matrix_path = Path(parameters["matrix_path"])
@@ -50,19 +47,21 @@ class ExportMatrix(ProcessingAlgorithm):
         if matrix_path.suffix.lower() != ".omx":
             raise QgsProcessingException(self.tr("Only OpenMatrix (*.omx) files can be exported"))
 
-        dst_path = join(parameters["file_path"], f"{matrix_path.stem}.{output_format}")
-
-        mat = AequilibraeMatrix()
-
+        dst_path = Path(parameters["file_path"]) / f"{matrix_path.stem}.{output_format}"
         if output_format == "omx":
-            mat.create_from_omx(omx_path=parameters["matrix_path"], file_path=dst_path, memory_only=False)
-        elif output_format == "csv":
-            mat.create_from_omx(parameters["matrix_path"])
-            mat.export(Path(dst_path))
+            copyfile(matrix_path, dst_path)
+        else:
+            with from_file(matrix_path, store=True) as matrix:
+                frames = []
+                for name, values in matrix.items():
+                    entries = coo_array(values)
+                    data = {"row": matrix.index[entries.row], "column": matrix.index[entries.col], name: entries.data}
+                    frames.append(pd.DataFrame(data).set_index(["row", "column"]))
+                if not frames:
+                    raise QgsProcessingException(self.tr("The matrix file has no cores"))
+                pd.concat(frames, axis=1).to_csv(dst_path)
 
-        mat.close()
-
-        return {"Output": dst_path}
+        return {"Output": str(dst_path)}
 
     def shortHelpString(self):
         return self.tr("Exports an existing *.omx matrix file into *.csv or *.omx")
