@@ -273,40 +273,33 @@ def load_sfalls_from_layer(path):
             var[0].setCrs(crs)
 
 
-def run_sfalls_assignment(sf_project):
-    """Runs traffic assignment with Sioux Falls data."""
+def run_sfalls_assignment(project, demand, name="assignment"):
+    """Save Sioux Falls traffic assignment results for integration tests."""
+    from aequilibrae.traffic import TrafficAssignment, TrafficClass
+    from aequilibrae.traffic.vdf import bpr
 
-    from aequilibrae.paths import TrafficAssignment, TrafficClass
-
-    project = sf_project.project
-    project.network.build_graphs()
-
-    graph = project.network.graphs["c"]
-    graph.set_graph("free_flow_time")
-    graph.set_skimming(["free_flow_time", "distance"])
-    graph.set_blocked_centroid_flows(False)
-
-    demand = project.matrices.get_matrix("demand_omx")
-    demand.computational_view(["matrix"])
-
-    assigclass = TrafficClass("car", graph, demand)
-
-    assig = TrafficAssignment()
-
-    assig.set_classes([assigclass])
-    assig.set_vdf("BPR")
-    assig.set_vdf_parameters({"alpha": "b", "beta": "power"})
-    assig.set_capacity_field("capacity")
-    assig.set_time_field("free_flow_time")
-    assig.set_algorithm("bfw")
-    assig.max_iter = 5
-    assig.rgap_target = 0.01
-    assig.execute()
-
-    assig.save_results("assignment")
-    assig.save_skims("assignment", which_ones="all", format="omx")
-
-    return sf_project
+    assignment = TrafficAssignment(
+        project=project,
+        network=project.road.build_network(modes=["c"]),
+        classes=[
+            TrafficClass(
+                mode="c",
+                name="car",
+                demand=demand,
+                cost="free_flow_time",
+                skimming=("free_flow_time", "distance"),
+                graph_options={"block_centroid_flows": False},
+            )
+        ],
+        time_field="free_flow_time",
+        capacity_field="capacity",
+        vdf=bpr,
+        name_mapping={"alpha": "b", "beta": "power"},
+        algorithm="bfw",
+    )
+    assignment.execute(max_iterations=5, rgap=0.01)
+    assignment.save_results(name)
+    assignment.save_skims(name, which_ones="all")
 
 
 def load_test_layer(folder, file_name):

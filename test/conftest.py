@@ -1,7 +1,6 @@
 import sys
 from os.path import dirname, join
 from shutil import copytree
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -193,7 +192,8 @@ def sf_assignment_template(tmp_path_factory, example_project_templates):
     copytree(example_project_templates["sioux_falls"], template_path)
 
     with Project(template_path) as project:
-        run_sfalls_assignment(SimpleNamespace(project=project))
+        demand = project.matrices.get_matrix("demand.omx", subset=["matrix"])
+        run_sfalls_assignment(project, demand)
 
     return template_path
 
