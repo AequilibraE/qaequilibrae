@@ -1,11 +1,7 @@
 """Assign traffic demand to a project network."""
 
 import json
-from collections.abc import Mapping
-from contextlib import ExitStack
-from copy import deepcopy
 from pathlib import Path
-from typing import Any
 
 from qgis.core import (
     Qgis,
@@ -23,7 +19,7 @@ from qgis.core import (
     QgsProcessingParameterString,
 )
 
-from ..feedback import connect_progress, push_info
+from ..feedback import push_info
 from ..project import borrow_project
 from ..project_algorithm import ProjectAlgorithm
 
@@ -54,133 +50,91 @@ def _run_assignment(project_folder, configuration, feedback):
     result_name = assignment_options["result_name"]
 
     push_info(feedback, "Opening AequilibraE project")
-    with borrow_project(project_folder) as project, ExitStack() as resources:
+    with borrow_project(project_folder) as project:
         _check_canceled(feedback)
         _check_output_names(project, configuration)
-        assignment, traffic_classes = _build_assignment(
-            project, configuration["traffic_classes"], assignment_options, resources, feedback
-        )
-        if selection := configuration.get("select_links"):
-            for traffic_class in traffic_classes:
-                traffic_class.set_select_links(selection["selection"])
+        assignment = _build_assignment(project, configuration, feedback)
         _check_canceled(feedback)
-        connect_progress(getattr(assignment, "assignment", None), feedback)
         push_info(feedback, "Running traffic assignment")
-        assignment.execute()
+        if feedback is not None:
+            feedback.setProgress(0)
+        assignment.execute(max_iterations=assignment_options["max_iter"], rgap=assignment_options["rgap"])
         _check_canceled(feedback)
         push_info(feedback, "Saving traffic-assignment results")
         outputs = _save_outputs(assignment, configuration)
+        if feedback is not None:
+            feedback.setProgress(100)
 
     push_info(feedback, f"Saved traffic-assignment results as {result_name}")
     return outputs
 
 
-def _build_assignment(project, class_options, assignment_options, resources, feedback):
+def _build_assignment(project, configuration, feedback):
     import numpy as np
-    from aequilibrae.paths import TrafficAssignment as AequilibraeTrafficAssignment
-    from aequilibrae.paths import TrafficClass
+    from aequilibrae.matrix import from_dict
+    from aequilibrae.traffic import TrafficAssignment, TrafficClass
+    from aequilibrae.traffic.vdf import builtin_vdfs
 
-    traffic_classes = []
-    used_result_fields = set()
+    settings = configuration["assignment"]
+    selection = configuration.get("select_links", {})
+    classes = []
     class_names = set()
-    base_graphs = {}
-    for class_option in class_options:
-        class_name, options = next(iter(class_option.items()))
-        if class_name.lower() in class_names:
-            raise TrafficAssignmentError(f"Traffic class name is repeated: {class_name}")
-        class_names.add(class_name.lower())
-
-        matrix = _matrix(project, options["matrix_name"])
-        resources.callback(matrix.close)
-        matrix_cores = options["matrix_cores"]
-        matrix.computational_view(matrix_cores)
-        matrix.view_names = [class_name if len(matrix_cores) == 1 else f"{class_name}_{core}" for core in matrix_cores]
-        # SQLite result columns are case insensitive, including generated multicore names.
-        for field in matrix.view_names:
-            if field.lower() in used_result_fields:
-                raise TrafficAssignmentError(f"Repeated result field: {field}")
-            used_result_fields.add(field.lower())
-        nan_mask = np.isnan(matrix.matrix_view)
-        if nan_mask.any():
-            matrix.matrix_view[nan_mask] = 0.0
-            push_info(feedback, f"Replaced NaN demand with zero for traffic class '{class_name}'")
-
-        mode = options["network_mode"]
-        if mode not in base_graphs:
-            project.network.build_graphs(modes=[mode])
-            base_graphs[mode] = deepcopy(project.network.graphs[mode])
-        graph = deepcopy(base_graphs[mode])
-        _fill_missing_mode_fields(graph, mode)
+    result_fields = set()
+    for class_option in configuration["traffic_classes"]:
+        name, options = next(iter(class_option.items()))
+        if name.lower() in class_names:
+            raise TrafficAssignmentError(f"Traffic class name is repeated: {name}")
+        class_names.add(name.lower())
         if options.get("excluded_links"):
-            graph.exclude_links(options["excluded_links"])
-        graph.set_blocked_centroid_flows(options["blocked_centroid_flows"])
-        if options["skims"]:
-            graph.set_graph(assignment_options["time_field"])
-            graph.set_skimming(list(options["skims"]))
+            raise TrafficAssignmentError("Per-class link exclusions are not supported in rc2; edit the network modes")
 
-        traffic_class = TrafficClass(class_name, graph, matrix)
-        traffic_class.set_pce(options["pce"])
-        if "fixed_cost" in options:
-            traffic_class.set_vot(options["vot"])
-            traffic_class.set_fixed_cost(options["fixed_cost"])
-        traffic_classes.append(traffic_class)
+        filename = options["matrix_name"]
+        if Path(filename).name != filename or "\\" in filename:
+            raise TrafficAssignmentError("Matrix names must not contain directory separators")
+        if not filename.endswith(".omx"):
+            filename += ".omx"
+        matrix = project.matrices.get_matrix(filename, subset=options["matrix_cores"], sparse=False)
+        demand = {}
+        replaced_nan = False
+        for core, values in matrix.items():
+            field = name if len(matrix) == 1 else f"{name}_{core}"
+            if field.lower() in result_fields:
+                raise TrafficAssignmentError(f"Repeated result field: {field}")
+            result_fields.add(field.lower())
+            values = np.array(values, dtype=np.float64, copy=True)
+            missing = np.isnan(values)
+            replaced_nan |= bool(missing.any())
+            values[missing] = 0.0
+            demand[field] = values
+        if replaced_nan:
+            push_info(feedback, f"Replaced NaN demand with zero for traffic class '{name}'")
+        classes.append(
+            TrafficClass(
+                name=name,
+                mode=options["network_mode"],
+                cost=settings["time_field"],
+                demand=from_dict(demand, index=matrix.index),
+                pce=options["pce"],
+                vot=options.get("vot", 1.0),
+                fixed_cost_field=options.get("fixed_cost"),
+                skimming=tuple(options["skims"]),
+                graph_options={"block_centroid_flows": options["blocked_centroid_flows"]},
+                select_link_sets=selection.get("selection", {}),
+                select_link_od=selection.get("save_matrix", False),
+            )
+        )
 
-    assignment = AequilibraeTrafficAssignment(project)
-    configure_traffic_assignment(assignment, traffic_classes, assignment_options)
-    return assignment, traffic_classes
-
-
-def _fill_missing_mode_fields(graph, mode: str) -> None:
-    """Fill empty numeric fields on links excluded from this mode.
-
-    Assignment needs every class graph to contain the same links. Excluded links
-    remain as self-loops and carry no flow, but their numeric fields must be valid.
-    """
-    network = graph.network
-    if "modes" not in network.columns:
-        return
-    culled = ~network["modes"].astype("string").str.contains(mode, na=False, regex=False)
-    if not culled.any():
-        return
-    numeric = network.select_dtypes(include="number").columns
-    network.loc[culled, numeric] = network.loc[culled, numeric].fillna(1.0)
-    graph.prepare_graph(graph.centroids)
-
-
-def _matrix(project, matrix_name):
-    if project.matrices.check_exists(matrix_name):
-        return project.matrices.get_matrix(matrix_name)
-
-    # Older projects can contain OMX files that are not registered in the database.
-    matrix_folder = Path(project.project_base_path) / "matrices"
-    candidates = [matrix_folder / f"{matrix_name}.omx"]
-    if matrix_name.endswith("_omx"):
-        candidates.append(matrix_folder / f"{matrix_name.removesuffix('_omx')}.omx")
-    matrix_path = next((candidate for candidate in candidates if candidate.is_file()), None)
-    if matrix_path is None:
-        raise TrafficAssignmentError(f"Could not find matrix '{matrix_name}'")
-
-    from aequilibrae.matrix import AequilibraeMatrix
-
-    matrix = AequilibraeMatrix()
-    try:
-        matrix.load(matrix_path)
-    except Exception:
-        matrix.close()
-        raise
-    return matrix
-
-
-def configure_traffic_assignment(assignment, traffic_classes, assignment_options: Mapping[str, Any]):
-    """Apply shared assignment settings to prepared AequilibraE traffic classes."""
-    assignment.set_classes(traffic_classes)
-    assignment.set_vdf(assignment_options["vdf"])
-    assignment.set_vdf_parameters(assignment_options["vdf_parameters"])
-    assignment.set_capacity_field(assignment_options["capacity_field"])
-    assignment.set_time_field(assignment_options["time_field"])
-    assignment.set_algorithm(assignment_options["algorithm"])
-    assignment.max_iter = assignment_options["max_iter"]
-    assignment.rgap_target = assignment_options["rgap"]
+    network = project.road.build_network(modes=list(dict.fromkeys(cls.mode for cls in classes)))
+    return TrafficAssignment(
+        network=network,
+        classes=classes,
+        time_field=settings["time_field"],
+        capacity_field=settings["capacity_field"],
+        vdf=builtin_vdfs()[settings["vdf"]],
+        algorithm=settings["algorithm"],
+        name_mapping=settings["vdf_parameters"],
+        project=project,
+    )
 
 
 def _save_outputs(assignment, configuration):
@@ -192,7 +146,7 @@ def _save_outputs(assignment, configuration):
         RunTrafficAssignment.OUTPUT_RESULT_NAME: result_name,
         RunTrafficAssignment.OUTPUT_DATABASE: str(project.project_base_path / "results_database.sqlite"),
         RunTrafficAssignment.OUTPUT_SKIMS: json.dumps(_save_skims(assignment, configuration)),
-        RunTrafficAssignment.OUTPUT_MATRIX_FOLDER: str(project.matrices.fldr),
+        RunTrafficAssignment.OUTPUT_MATRIX_FOLDER: str(project.matrices.folder),
         RunTrafficAssignment.OUTPUT_SELECT_LINK_MATRIX: "",
         RunTrafficAssignment.OUTPUT_SELECT_LINK_FLOWS: "",
     }
@@ -211,54 +165,57 @@ def _save_skims(assignment, configuration):
     """Export only the final/blended cores requested for each traffic class."""
     class_options = {name: options for item in configuration["traffic_classes"] for name, options in item.items()}
     paths = []
+    final_fields = sorted(
+        {field for options in class_options.values() for field, kinds in options["skims"].items() if "final" in kinds}
+    )
+    final_skims = assignment.skim_congested(final_fields, return_matrices=True) if final_fields else {}
     for cls in assignment.classes:
-        choices = class_options[cls._id]["skims"]
+        choices = class_options[cls.name]["skims"]
         cores = [(field, kind) for field, kinds in choices.items() for kind in kinds]
         if not cores:
             continue
-        name = f"{configuration['assignment']['result_name']}_{cls._id}"
+        name = f"{configuration['assignment']['result_name']}_{cls.name}"
         data = [
-            (f"{field}_{kind}", (cls._aon_results.skims if kind == "final" else cls.results.skims).matrix[field])
+            (
+                f"{field}_{kind}",
+                (final_skims[cls.name] if kind == "final" else assignment.class_results[cls.name].skims).matrices[
+                    field
+                ],
+            )
             for field, kind in cores
         ]
-        paths.append(_save_matrix(assignment, name, data, cls.graph.centroids, f"Assignment skims for class {cls._id}"))
+        paths.append(_save_matrix(assignment, name, data, cls.demand.index, f"Assignment skims for class {cls.name}"))
     return paths
 
 
 def _save_select_link_matrices(assignment, name):
-    """Keep every demand core; the library exporter currently writes only core zero."""
+    """Export dense OMX cores so other Processing algorithms can read them."""
     data = []
     for cls in assignment.classes:
-        for query in cls.results.select_link_od.names:
-            values = cls.results.select_link_od.get_matrix(query)
-            for index, core in enumerate(cls.matrix.view_names):
-                core_name = f"{query}_{cls._id}" if len(cls.matrix.view_names) == 1 else f"{query}_{core}"
-                data.append((core_name, values[:, :, index]))
-    return _save_matrix(assignment, name, data, assignment.classes[0].graph.centroids, "Select-link OD demand")
+        selected = assignment.class_results[cls.name].select_link_od
+        for query, cores in selected.matrices.items():
+            for core, values in cores.items():
+                data.append((f"{query}_{core}", values.toarray()))
+    return _save_matrix(assignment, name, data, assignment.classes[0].demand.index, "Select-link OD demand")
 
 
 def _save_matrix(assignment, name, data, centroids, description):
-    from aequilibrae.matrix import AequilibraeMatrix
+    from aequilibrae.matrix import from_dict
 
-    names = [core for core, _ in data]
-    if len(set(names)) != len(names):
+    values = dict(data)
+    if len(values) != len(data):
         raise TrafficAssignmentError("Matrix output core names are repeated")
-    matrix = AequilibraeMatrix()
-    try:
-        matrix.create_empty(zones=len(centroids), matrix_names=names)
-        assert matrix.index is not None and matrix.matrix is not None
-        matrix.index[:] = centroids
-        for core, values in data:
-            matrix.matrix[core][:, :] = values[:, :]
-        record = assignment.project.matrices.new_record(name, f"{name}.omx", matrix=matrix)
-        record.procedure_id = assignment.procedure_id
-        record.timestamp = assignment.procedure_date
-        record.procedure = "Traffic Assignment"
-        record.description = description
-        record.save()
-    finally:
-        matrix.close()
-    return str(Path(assignment.project.matrices.fldr) / f"{name}.omx")
+    filename = f"{name}.omx"
+    matrices = assignment.project.matrices
+    matrices.save_matrix(
+        filename,
+        from_dict(values, index=centroids),
+        procedure="Traffic Assignment",
+        procedure_id=assignment.procedure_id,
+        timestamp=assignment.procedure_date,
+        description=description,
+    )
+    return str(matrices.folder / filename)
 
 
 def _check_canceled(feedback):
@@ -293,7 +250,7 @@ def _check_output_names(project, configuration):
     for matrix in matrices:
         if Path(matrix).name != matrix or "\\" in matrix:
             raise TrafficAssignmentError("Matrix output names must not contain directory separators")
-        if project.matrices.check_exists(matrix) or (Path(project.matrices.fldr) / f"{matrix}.omx").exists():
+        if project.matrices.file_exists(f"{matrix}.omx"):
             raise TrafficAssignmentError(f"Matrix '{matrix}' already exists")
 
 
@@ -444,7 +401,7 @@ class RunTrafficAssignment(ProjectAlgorithm):
         from ..geometry_io.common import add_dataframe_to_sink, fields_from_dataframe
 
         with borrow_project(project_folder) as project:
-            links = project.network.links.data
+            links = project.tables.links.data
             results = load_result_table(project, result_name)
             merged = links.merge(results, on="link_id", how="left")
             fields = fields_from_dataframe(merged)
@@ -464,7 +421,8 @@ class RunTrafficAssignment(ProjectAlgorithm):
     def shortHelpString(self):
         return self.tr(
             "Assigns demand for one or more traffic classes and saves link flows in the project's "
-            "results_database.sqlite file. Each class specifies a demand matrix, cores and network mode.\n\n"
+            "results_database.sqlite file. Each class specifies a demand matrix, cores and network mode. "
+            "With AequilibraE 2.0.0rc2, edit the network modes to exclude links from assignment.\n\n"
             "Select-link queries specify a name, link IDs, and AB, BA, or both directions. Reuse a "
             "name to combine directions. Skims are saved as <result_name>_<class_name>.omx with "
             "final and blended cores unless you choose one with field:final or field:blended. "
@@ -560,30 +518,25 @@ def traffic_classes_from_project(project) -> list[dict]:
     Matrices do not record their mode. Match core names to mode IDs or names,
     using the first mode if no match is found.
     """
-    modes = project.network.modes.all_modes()
+    modes = {record.mode_id: record for record in project.tables.modes}
     modes_by_name = {mode.mode_name.lower(): mode_id for mode_id, mode in modes.items()}
     default_mode = next(iter(modes), "")
     used_names = set()
     traffic_classes = []
-    for _, record in project.matrices.list().iterrows():
-        if record.get("status"):
-            continue
-        matrix = project.matrices.get_matrix(record["name"])
-        try:
-            cores = list(matrix.names)
-        finally:
-            matrix.close()
+    for filename in project.matrices.list().index:
+        with project.matrices.get_matrix(filename) as matrix:
+            cores = list(matrix)
         for core in cores:
             name = core
             if name in used_names:
-                name = f"{Path(record['name']).stem}_{core}"
+                name = f"{Path(filename).stem}_{core}"
             used_names.add(name)
             mode_id = _match_mode(core, modes, modes_by_name, default_mode)
             mode = modes.get(mode_id) if mode_id else None
             traffic_classes.append(
                 {
                     name: {
-                        "matrix_name": record["name"],
+                        "matrix_name": filename,
                         "matrix_cores": [core],
                         "network_mode": mode_id,
                         "pce": getattr(mode, "pce", None) or 1.0,
