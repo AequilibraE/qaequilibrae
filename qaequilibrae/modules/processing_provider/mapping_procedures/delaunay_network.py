@@ -64,26 +64,35 @@ def compute_delaunay_network(
     if matrix is None:
         return dataframe
 
-    from aequilibrae.paths import Graph, TrafficAssignment, TrafficClass
+    from aequilibrae.matrix import from_dict
+    from aequilibrae.routing import Network
+    from aequilibrae.traffic import TrafficAssignment, TrafficClass
+    from aequilibrae.traffic.vdf import bpr
 
-    graph = Graph()
-    graph.mode = "delaunay"
-    graph.network = dataframe[["link_id", "direction", "a_node", "b_node", "distance"]].copy()
-    graph.network["capacity"] = 1.0
-    graph.prepare_graph(np.asarray(sorted(nodes), dtype=np.int64))
-    graph.set_blocked_centroid_flows(block_centroid_flows)
-
-    traffic_class = TrafficClass("delaunay", graph, matrix)
-    assignment = TrafficAssignment()
-    assignment.set_classes([traffic_class])
-    assignment.set_time_field("distance")
-    assignment.set_capacity_field("capacity")
-    assignment.set_vdf("BPR")
-    assignment.set_vdf_parameters({"alpha": 0, "beta": 1.0})
-    assignment.set_algorithm("all-or-nothing")
+    if set(matrix.index) != set(nodes):
+        raise ValueError("Matrix zone IDs must match the input node IDs")
+    links = dataframe.drop(columns="geometry").assign(capacity=1.0)
+    network = Network(links, centroids=matrix.index)
+    demand = from_dict({core: values.astype(np.float64) for core, values in matrix.items()}, index=matrix.index)
+    traffic_class = TrafficClass(
+        name="delaunay",
+        mode="c",
+        cost="distance",
+        demand=demand,
+        graph_options={"block_centroid_flows": block_centroid_flows},
+    )
+    assignment = TrafficAssignment(
+        network=network,
+        classes=[traffic_class],
+        time_field="distance",
+        capacity_field="capacity",
+        vdf=bpr,
+        name_mapping={"alpha": 0, "beta": 1},
+        algorithm="all-or-nothing",
+    )
     assignment.execute()
 
-    flow_columns = [field for core in matrix.view_names for field in (f"{core}_ab", f"{core}_ba", f"{core}_tot")]
+    flow_columns = [field for core in matrix for field in (f"{core}_ab", f"{core}_ba", f"{core}_tot")]
     flows = assignment.results()[flow_columns]
     return dataframe.join(flows, on="link_id")
 

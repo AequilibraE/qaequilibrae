@@ -58,17 +58,19 @@ class DesireLinesDialog(BaseDialog):
     def list_matrices(self):
         self.cob_matrices.addItems(self.proj_matrices["file_name"].tolist())
         for key in self.qgis_project.matrices.keys():
-            self.cob_matrices.addItem(key)
+            self.cob_matrices.addItem(str(key), key)
 
     def set_matrix(self):
         if self.cob_matrices.currentIndex() < 0:
             self.matrix = None
             return
 
-        if self.cob_matrices.currentText() in self.qgis_project.matrices:
-            self.matrix = self.qgis_project.matrices[self.cob_matrices.currentText()]
+        key = self.cob_matrices.currentData()
+        if key in self.qgis_project.matrices:
+            self.matrix = self.qgis_project.matrices[key]
             return
-        self.matrix = self.qgis_project.project.matrices.get_matrix(self.cob_matrices.currentText())
+        with self.project.matrices.get_matrix(self.cob_matrices.currentText()) as store:
+            self.matrix = store.subset(list(store), sparse=False)
 
     def set_show_matrices(self):
         self.tbl_array_cores.setVisible(not self.chb_use_all_matrices.isChecked())
@@ -85,8 +87,8 @@ class DesireLinesDialog(BaseDialog):
 
         if self.matrix is not None:
             table = self.tbl_array_cores
-            table.setRowCount(self.matrix.cores)
-            for i, mat in enumerate(self.matrix.names):
+            table.setRowCount(len(self.matrix))
+            for i, mat in enumerate(self.matrix):
                 item1 = QTableWidgetItem(mat)
                 item1.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                 table.setItem(i, 0, item1)
@@ -157,17 +159,15 @@ class DesireLinesDialog(BaseDialog):
             return False
 
         if self.chb_use_all_matrices.isChecked():
-            matrix_cores_to_use = self.matrix.names
+            matrix_cores_to_use = list(self.matrix)
         else:
             matrix_cores_to_use = []
-            for i, mat in enumerate(self.matrix.names):
+            for i, mat in enumerate(self.matrix):
                 if self.tbl_array_cores.cellWidget(i, 1).findChildren(QCheckBox)[0].isChecked():
                     matrix_cores_to_use.append(mat)
 
         if len(matrix_cores_to_use) > 0:
-            self.matrix.computational_view(matrix_cores_to_use)
-            if len(matrix_cores_to_use) == 1:
-                self.matrix.matrix_view = self.matrix.matrix_view.reshape((self.matrix.zones, self.matrix.zones, 1))
+            self.matrix = self.matrix.subset(matrix_cores_to_use)
         else:
             return False
 

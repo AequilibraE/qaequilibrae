@@ -275,15 +275,10 @@ def test_desire_lines_from_matrix(sioux_falls_project_path):
 
 
 def test_empty_desire_lines_keep_output_schema():
-    class EmptyMatrix:
-        view_names = ["car"]
-        index = np.array([1, 2])
+    from aequilibrae.matrix import from_dict
 
-        @staticmethod
-        def get_matrix(core):
-            return np.zeros((2, 2))
-
-    dataframe, report, unassigned = compute_desire_lines({1: (0.0, 0.0), 2: (1.0, 1.0)}, EmptyMatrix())
+    matrix = from_dict({"car": np.zeros((2, 2))}, index=[1, 2])
+    dataframe, report, unassigned = compute_desire_lines({1: (0.0, 0.0), 2: (1.0, 1.0)}, matrix)
 
     assert dataframe.empty
     assert list(dataframe.columns) == [
@@ -301,30 +296,20 @@ def test_empty_desire_lines_keep_output_schema():
 
 
 def test_desire_lines_unassigned_flow_excludes_intrazonals():
-    class Matrix:
-        view_names = ["car"]
-        index = np.array([1, 2])
+    from aequilibrae.matrix import from_dict
 
-        @staticmethod
-        def get_matrix(core):
-            return np.array([[100.0, 3.0], [4.0, 200.0]])
-
-    _, report, unassigned = compute_desire_lines({1: (0.0, 0.0)}, Matrix())
+    matrix = from_dict({"car": [[100.0, 3.0], [4.0, 200.0]]}, index=[1, 2])
+    _, report, unassigned = compute_desire_lines({1: (0.0, 0.0)}, matrix)
 
     assert unassigned == 7.0
     assert report == ["Zone 2 does not have a corresponding centroid/zone. Total flow 7.0"]
 
 
 def test_desire_lines_orient_flow_by_zone_id_not_matrix_position():
-    class Matrix:
-        view_names = ["car"]
-        index = np.array([20, 10])
+    from aequilibrae.matrix import from_dict
 
-        @staticmethod
-        def get_matrix(core):
-            return np.array([[0.0, 2.0], [3.0, 0.0]])
-
-    dataframe, _, _ = compute_desire_lines({10: (0.0, 0.0), 20: (1.0, 1.0)}, Matrix())
+    matrix = from_dict({"car": [[0.0, 2.0], [3.0, 0.0]]}, index=[20, 10])
+    dataframe, _, _ = compute_desire_lines({10: (0.0, 0.0), 20: (1.0, 1.0)}, matrix)
 
     assert len(dataframe) == 1
     row = dataframe.iloc[0]

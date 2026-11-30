@@ -1,26 +1,18 @@
-"""Open or reuse matrices for Processing algorithms."""
+"""Open or reuse dense matrices for Processing algorithms."""
 
 from contextlib import contextmanager
-from pathlib import Path
-from typing import Any, Iterator
 
 
 @contextmanager
-def open_matrix(path: str, cores: str, matrix: Any | None = None) -> Iterator[Any]:
-    """Reuse a matrix or load selected cores from a file."""
-    if matrix is not None:
-        yield matrix
-        return
+def open_matrix(path, cores, matrix=None):
+    """Read named OMX cores without passing a file handle to the operation."""
+    from aequilibrae.matrix import from_file
 
-    from aequilibrae.matrix import AequilibraeMatrix
-
-    matrix = AequilibraeMatrix()
-    try:
-        matrix.load(Path(path))
-        selected = [core.strip() for core in cores.split(",") if core.strip()] if cores else list(matrix.names)
-        if not selected:
-            raise ValueError("The matrix contains no cores")
-        matrix.computational_view(selected)
-        yield matrix
-    finally:
-        matrix.close()
+    selected = [core.strip() for core in cores.split(",") if core.strip()]
+    if matrix is None:
+        matrix = from_file(path, subset=selected or None, sparse=False)
+    elif selected:
+        matrix = matrix.subset(selected)
+    if not matrix:
+        raise ValueError("The matrix contains no cores")
+    yield matrix
