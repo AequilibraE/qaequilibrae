@@ -65,8 +65,7 @@ class RenumberNodesFromLayer(ProjectAlgorithm):
             requested[identifier] = (key, row["geometry"])
             points.add(key)
         with borrow_project(self.project_folder(parameters, context)) as project:
-            nodes = project.network.nodes
-            nodes.refresh()
+            nodes = project.tables.nodes
             locations = {}
             occupied = set()
             for row in nodes.data.itertuples():
@@ -89,26 +88,19 @@ class RenumberNodesFromLayer(ProjectAlgorithm):
             temporary = max(occupied | set(requested) | {0}) + 1
             if moving and temporary + len(moving) - 1 > 9223372036854775807:
                 raise QgsProcessingException(self.tr("Node IDs leave no space for temporary renumbering"))
-            records = {}
-            for identifier, old in matches.items():
-                node = nodes.get(old)
-                node.is_centroid = 1
-                node.save()
-                if old != identifier:
-                    node.renumber(temporary)
-                    temporary += 1
-                records[identifier] = node
-            # Complete the ID changes together; cancellation must not leave temporary IDs behind.
-            for identifier, node in records.items():
-                if node.node_id != identifier:
-                    node.renumber(identifier)
-            for identifier, (_, geometry) in requested.items():
-                if identifier not in matches:
-                    node = nodes.new_centroid(identifier)
-                    node.geometry = geometry
-                    node.save()
-            nodes.refresh()
-            project.network.links.refresh()
+            with project.db_connection:
+                temporary_ids = {}
+                for identifier, old in matches.items():
+                    nodes.update(old, is_centroid=1)
+                    if old != identifier:
+                        nodes.renumber(old, temporary)
+                        temporary_ids[identifier] = temporary
+                        temporary += 1
+                for identifier, old in temporary_ids.items():
+                    nodes.renumber(old, identifier)
+                for identifier, (_, geometry) in requested.items():
+                    if identifier not in matches:
+                        nodes.new_centroid(identifier, geometry)
         return {"ADDED": len(requested) - len(matches), "RENUMBERED": len(moving), "MATCHED": len(matches)}
 
     def shortHelpString(self):

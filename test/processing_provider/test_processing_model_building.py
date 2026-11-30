@@ -103,9 +103,9 @@ def test_centroid_import_renumbers_nodes_and_link_endpoints(source_layer_factory
     )
     assert result == {"ADDED": 1, "RENUMBERED": 1, "MATCHED": 1}
     with borrow_project(folder) as project:
-        assert project.network.nodes.get(1).is_centroid == 1
-        assert project.network.nodes.get(2).is_centroid == 1
-        assert 1 in set(project.network.links.data.a_node) | set(project.network.links.data.b_node)
+        assert project.tables.nodes.get(1).is_centroid == 1
+        assert project.tables.nodes.get(2).is_centroid == 1
+        assert 1 in set(project.tables.links.data.a_node) | set(project.tables.links.data.b_node)
     result, _ = _run_algorithm(
         RenumberNodesFromLayer(), {"PROJECT_FOLDER": str(folder), "INPUT": layer, "NODE_ID": "zone"}
     )
@@ -116,7 +116,7 @@ def test_centroid_import_allows_id_swaps(source_layer_factory, tmp_path):
     folder = tmp_path / "network"
     create_from_links(source_layer_factory, folder)
     with borrow_project(folder) as project:
-        rows = list(project.network.nodes.data.itertuples())
+        rows = list(project.tables.nodes.data.itertuples())
     layer = centroid_layer(
         source_layer_factory, [(rows[0].geometry, [rows[1].node_id]), (rows[1].geometry, [rows[0].node_id])]
     )
@@ -125,8 +125,8 @@ def test_centroid_import_allows_id_swaps(source_layer_factory, tmp_path):
     )
     assert result["RENUMBERED"] == 2
     with borrow_project(folder) as project:
-        assert project.network.nodes.get(rows[0].node_id).geometry.equals(rows[1].geometry)
-        assert project.network.nodes.get(rows[1].node_id).geometry.equals(rows[0].geometry)
+        assert project.tables.nodes.get(rows[0].node_id).geometry.equals(rows[1].geometry)
+        assert project.tables.nodes.get(rows[1].node_id).geometry.equals(rows[0].geometry)
 
 
 @pytest.mark.parametrize(
@@ -149,15 +149,14 @@ def test_centroid_import_rejects_conflicts_before_changes(source_layer_factory, 
             QgsProcessingFeedback(),
         )
     with borrow_project(folder) as project:
-        assert project.network.count_centroids() == 0
-        assert project.network.count_nodes() == 3
+        assert project.tables.count_centroids() == 0
+        assert project.tables.count_nodes() == 3
 
 
 def add_zone(folder):
     with borrow_project(folder) as project:
-        zone = project.zoning.new(1)
-        zone.geometry = Polygon([(-0.001, -0.002), (0.003, -0.002), (0.003, 0.002), (-0.001, 0.002)])
-        zone.save()
+        geometry = Polygon([(-0.001, -0.002), (0.003, -0.002), (0.003, 0.002), (-0.001, 0.002)])
+        project.tables.zones.insert(zone_id=1, geometry=geometry)
 
 
 def test_centroids_from_zones_are_idempotent(source_layer_factory, tmp_path):
@@ -177,9 +176,9 @@ def test_connectors_create_centroids_and_connect_network(source_layer_factory, t
     )
     assert result["ADDED"] == 1
     with borrow_project(folder) as project:
-        assert project.network.count_centroids() == 1
-        assert project.network.count_links() == 3
-        assert 1 in set(project.network.links.data.a_node) | set(project.network.links.data.b_node)
+        assert project.tables.count_centroids() == 1
+        assert project.tables.count_links() == 3
+        assert 1 in set(project.tables.links.data.a_node) | set(project.tables.links.data.b_node)
 
 
 def test_connectors_validate_modes_before_adding_centroids(source_layer_factory, tmp_path):
@@ -195,15 +194,15 @@ def test_connectors_validate_modes_before_adding_centroids(source_layer_factory,
             QgsProcessingFeedback(),
         )
     with borrow_project(folder) as project:
-        assert project.network.count_centroids() == 0
+        assert project.tables.count_centroids() == 0
 
 
 @pytest.mark.parametrize("selection", [{"PLACE": "Example"}, {"EXTENT": "0,1,0,1 [EPSG:4326]"}])
 def test_osm_import_calls_model_api_without_a_dialog(monkeypatch, tmp_path, selection):
-    from aequilibrae.project.network.network import Network
+    from aequilibrae.project.network.importers import Importer
 
     calls = []
-    monkeypatch.setattr(Network, "create_from_osm", lambda self, **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(Importer, "osm", lambda self, **kwargs: calls.append(kwargs))
     result, _ = _run_algorithm(CreateProjectFromOSM(), {"OUTPUT": str(tmp_path / "osm"), **selection})
     assert result["OUTPUT"] == str(tmp_path / "osm")
     assert len(calls) == 1
@@ -247,9 +246,9 @@ def test_create_from_links_adds_new_modes_and_keeps_standard_directional_fields(
         assert project.tables.links.data.speed_ab.tolist() == [30.0]
 
 
-def test_project_creation_restores_active_project(ae_with_project, source_layer_factory, tmp_path):
+def test_project_creation_restores_active_project(sf_project, source_layer_factory, tmp_path):
     from aequilibrae.context import get_active_project
 
     active = get_active_project()
     create_from_links(source_layer_factory, tmp_path / "network")
-    assert get_active_project() is active
+    assert get_active_project() is active is sf_project.project
