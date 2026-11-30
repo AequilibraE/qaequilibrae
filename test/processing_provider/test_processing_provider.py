@@ -272,10 +272,10 @@ def test_export_matrix(folder_path, format):
     assert isfile(result["Output"])
 
 
-def test_add_links_from_layer(ae_with_project):
-    folder_path = ae_with_project.project.project_base_path
+def test_add_links_from_layer(sf_project):
+    folder_path = sf_project.project.project_base_path
 
-    load_test_layer(ae_with_project.project.project_base_path, "link")
+    load_test_layer(folder_path, "link")
     layer = QgsProject.instance().mapLayersByName("link")[0]
 
     parameters = {
@@ -283,7 +283,7 @@ def test_add_links_from_layer(ae_with_project):
         "link_type": "link_type",
         "direction": "direction",
         "modes": "modes",
-        "project_path": ae_with_project.project.project_base_path,
+        "project_path": str(folder_path),
     }
 
     action = AddLinksFromLayer()
@@ -294,11 +294,9 @@ def test_add_links_from_layer(ae_with_project):
     _, succeeded = action.run(parameters, context, feedback)
     assert succeeded, feedback.textLog()
 
-    project = Project()
-    project.open(folder_path)
-
-    assert project.network.count_links() == 81
-    assert project.network.count_nodes() == 28
+    with Project(folder_path) as project:
+        assert project.tables.count_links() == 81
+        assert project.tables.count_nodes() == 28
 
 
 def test_shortest_path(ae_with_project):
@@ -428,24 +426,21 @@ def test_trip_length_distribution(sf_project, folder_path):
 
 
 def test_collapse_links(folder_path):
-    project = create_example(folder_path, "nauru")
-    links_before = project.network.count_links()
-    nodes_before = project.network.count_nodes()
-    project.close()
+    with create_example(folder_path, "nauru") as project:
+        links_before = project.tables.count_links()
+        nodes_before = project.tables.count_nodes()
 
     parameters = {"PROJECT_FOLDER": folder_path, "LINK_IDS": "903,1075"}
 
     action = CollapseLinks()
-    context = QgsProcessingContext()
+    action.initAlgorithm()
     feedback = QgsProcessingFeedback()
+    _, ok = action.run(parameters, QgsProcessingContext(), feedback)
+    assert ok, feedback.textLog()
 
-    _ = action.run(parameters, context, feedback)
-
-    project = Project()
-    project.open(folder_path)
-
-    assert project.network.count_links() < links_before
-    assert project.network.count_nodes() < nodes_before
+    with Project(folder_path) as project:
+        assert project.tables.count_links() < links_before
+        assert project.tables.count_nodes() < nodes_before
 
 
 def test_create_empty_project_defaults_the_model_name():
@@ -559,24 +554,21 @@ def test_create_empty_project_with_unusable_model_name(tmp_path, model_name):
 
 
 def test_network_simplifier(folder_path):
-    project = create_example(folder_path, "nauru")
-    links_before = project.network.count_links()
-    nodes_before = project.network.count_nodes()
-    project.close()
+    with create_example(folder_path, "nauru") as project:
+        links_before = project.tables.count_links()
+        nodes_before = project.tables.count_nodes()
 
     parameters = {"PROJECT_FOLDER": folder_path}
 
     action = NetworkSimplifier()
-    context = QgsProcessingContext()
+    action.initAlgorithm()
     feedback = QgsProcessingFeedback()
+    _, ok = action.run(parameters, QgsProcessingContext(), feedback)
+    assert ok, feedback.textLog()
 
-    _ = action.run(parameters, context, feedback)
-
-    project = Project()
-    project.open(folder_path)
-
-    assert project.network.count_links() < links_before
-    assert project.network.count_nodes() < nodes_before
+    with Project(folder_path) as project:
+        assert project.tables.count_links() < links_before
+        assert project.tables.count_nodes() < nodes_before
 
 
 def _synthetic_future_vector_layer():

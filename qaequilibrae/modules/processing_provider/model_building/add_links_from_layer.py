@@ -72,45 +72,33 @@ class AddLinksFromLayer(ProjectAlgorithm):
             gdf.columns = ["link_type", "direction", "modes", "geometry"]
 
             all_modes = set("".join(gdf["modes"].unique()))
-            modes = project.network.modes
-            current_modes = set(modes.all_modes())
-            for mode_id in all_modes:
-                if mode_id in current_modes:
-                    continue
-                new_mode = modes.new(mode_id)
-                new_mode.mode_name = mode_id
-                new_mode.description = "Mode automatically added during project creation from layers"
-                modes.add(new_mode)
-                new_mode.save()
+            tables = project.tables
+            for mode_id in sorted(all_modes - set(tables.list_modes())):
+                tables.modes.insert(mode_id=mode_id, mode_name=mode_id)
 
             all_link_types = gdf["link_type"].unique()
-            link_types = project.network.link_types
-            current_link_types = {link_type.link_type for link_type in link_types.all_types().values()}
-            letters = [letter for letter in ascii_letters if letter not in link_types.all_types()]
+            link_types = tables.link_types
+            current_link_types = set(link_types.data.link_type)
+            letters = link_types.available_ids(list(ascii_letters))
             for link_type_name in all_link_types:
                 if link_type_name in current_link_types:
                     continue
                 if not letters:
                     raise QgsProcessingException(self.tr("No unused link type identifiers are available"))
-                new_link_type = link_types.new(letters.pop(0))
-                new_link_type.link_type = link_type_name
-                new_link_type.description = "Link type automatically added during project creation from layers"
-                new_link_type.save()
+                link_types.insert(link_type_id=letters.pop(0), link_type=link_type_name)
 
             feedback.pushInfo(self.tr("Adding links"))
-            links = project.network.links
-            for _, record in gdf.iterrows():
+            for record in gdf.itertuples(index=False):
                 if feedback.isCanceled():
                     break
-                new_link = links.new()
-                new_link.direction = record.direction
-                new_link.modes = record.modes
-                new_link.link_type = record.link_type
-                new_link.geometry = record.geometry
-                new_link.save()
+                tables.links.insert(
+                    direction=int(record.direction),
+                    modes=record.modes,
+                    link_type=record.link_type,
+                    geometry=record.geometry,
+                )
 
-            links.refresh()
-            link_count = project.network.count_links()
+            link_count = tables.count_links()
 
         feedback.pushInfo(self.tr("Closing project"))
         return {"Output": link_count}

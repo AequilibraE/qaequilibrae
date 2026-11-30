@@ -22,7 +22,7 @@ class NetworkSimplifier(ProjectAlgorithm):
         if iutil.find_spec("aequilibrae") is None:
             raise QgsProcessingException(self.tr("AequilibraE module not found"))
 
-        from aequilibrae.project.tools.network_simplifier import NetworkSimplifier
+        from aequilibrae.project import NetworkSimplifier
 
         try:
             with open_project(project_folder) as project:
@@ -33,48 +33,18 @@ class NetworkSimplifier(ProjectAlgorithm):
             ) from error
 
     def _simplify(self, project, project_folder, feedback, network_simplifier):
-        feedback.pushInfo("Checking centroids")
-        nodes = project.network.nodes
-        centroid_count = nodes.data.query("is_centroid == 1").shape[0]
-        feedback.pushInfo(str(centroid_count))
+        tables = project.tables
+        links_before = tables.count_links()
+        nodes_before = tables.count_nodes()
+        if links_before:
+            network = project.road.build_network(modes=["c"])
+            centroids = None if network.centroids is not None else network.mapping.node_ids[:1]
+            graph = network.build_graph("c", "distance", centroids=centroids, compact=True, block_centroid_flows=False)
+            feedback.pushInfo("Simplify network")
+            network_simplifier(project).simplify(graph)
 
-        if centroid_count == 0:
-            feedback.pushInfo("Creating arbitrary centroid")
-            arbitrary_node = nodes.data["node_id"][0]
-            temporary_centroid = nodes.get(arbitrary_node)
-            temporary_centroid.is_centroid = 1
-            temporary_centroid.save()
-
-        # TODO: Check whether mode "c" is appropriate for every project.
-        mode = "c"
-
-        feedback.pushInfo("Setting graph for computation")
-        network = project.network
-        network.build_graphs(modes=[mode])
-
-        graph = network.graphs[mode]
-        graph.set_graph("distance")
-        graph.set_skimming("distance")
-        graph.set_blocked_centroid_flows(False)
-
-        feedback.pushInfo(str(graph.network))
-
-        if centroid_count == 0:
-            feedback.pushInfo("Revert nodes as centroids")
-            temporary_centroid.is_centroid = 0
-            temporary_centroid.save()
-
-        links_before = project.network.links.data.shape[0]
-        nodes_before = project.network.nodes.data.shape[0]
-
-        simplifier = network_simplifier()
-        feedback.pushInfo("Simplify network")
-        simplifier.simplify(graph)
-        feedback.pushInfo("Saving network")
-        simplifier.rebuild_network()
-
-        links_after = project.network.links.data.shape[0]
-        nodes_after = project.network.nodes.data.shape[0]
+        links_after = tables.count_links()
+        nodes_after = tables.count_nodes()
 
         feedback.pushInfo(f"Project closed in {project_folder}")
 
