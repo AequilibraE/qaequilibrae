@@ -27,13 +27,12 @@ def test_save_matrix(ae_with_project, folder_path, timeoutDetector):
     dialog.build_worker_thread()
     dialog.worker_thread.doWork()
 
-    from aequilibrae.matrix import AequilibraeMatrix
+    from aequilibrae.matrix import from_file
 
-    mat = AequilibraeMatrix()
-    mat.load(file_name)
+    mat = from_file(file_name, subset=["ton"], sparse=False)
 
-    assert mat.get_matrix("ton").shape == (24, 24)
-    assert np.sum(np.nan_to_num(mat.get_matrix("ton"))[:, :]) == 360600
+    assert mat["ton"].shape == (24, 24)
+    assert np.nansum(mat["ton"]) == 360600
     assert (mat.index == np.arange(1, 25)).all()
 
     dialog.close()

@@ -95,14 +95,14 @@ def test_declining_the_prompt_leaves_the_matrix_alone(ae_with_project, mocker):
     dialog = LoadProjectDataDialog(ae_with_project, True)
     question = mocker.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No)
 
-    matrix_name = dialog.matrices["name"].iloc[0]
+    matrix_name = dialog.matrices["file_name"].iloc[0]
     matrix_file = dialog.project.project_base_path / "matrices" / dialog.matrices["file_name"].iloc[0]
 
     activate_shortcut(dialog.list_matrices, dialog.list_matrices_shortcut, 0)
 
     # The box has to come up with No selected, so that dismissing it cannot delete anything
     assert question.call_args.args[-1] == QMessageBox.StandardButton.No
-    assert matrix_name in dialog.matrices["name"].tolist()
+    assert matrix_name in dialog.matrices["file_name"].tolist()
     assert isfile(matrix_file)
 
     dialog.close()
@@ -124,11 +124,11 @@ def test_confirming_deletes_the_matrix_and_its_file(ae_with_project, mocker):
     mocker.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes)
 
     matrix_file = dialog.project.project_base_path / "matrices" / dialog.matrices["file_name"].iloc[0]
-    remaining = dialog.matrices["name"].tolist()[1:]
+    remaining = dialog.matrices["file_name"].tolist()[1:]
 
     double_click(dialog.list_matrices, 0)
 
-    assert dialog.matrices["name"].tolist() == remaining
+    assert dialog.matrices["file_name"].tolist() == remaining
     assert not isfile(matrix_file)
 
     dialog.close()

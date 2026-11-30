@@ -19,14 +19,12 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
     # Create desirelines
     dialog = DesireLinesDialog(ae_with_project)
     dialog.zone_id_field.setCurrentText("node_id")
-    dialog.cob_matrices.setCurrentText("demand")
+    dialog.cob_matrices.setCurrentText("demand.omx")
     dialog.set_matrix()
-    dialog.matrix.computational_view()
-    matrix_path = dialog.matrix.file_path
+    matrix_path = dialog.project.matrices.folder / "demand.omx"
+    cores = list(dialog.matrix)
     if in_memory:
-        original = dialog.matrix
-        dialog.matrix = original.copy(memory_only=True)
-        original.close()
+        dialog.matrix = dialog.matrix.subset(cores)
     dialog.radio_delaunay.setChecked(is_delaunay)
     dialog.radio_desire.setChecked(not is_delaunay)
     dialog.worker_thread = DesireLinesProcedure(
@@ -35,10 +33,9 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
 
     algorithm_type = DelaunayNetwork if is_delaunay else DesireLines
     processing = mocker.spy(algorithm_type, "processAlgorithm")
-    close = mocker.spy(dialog.matrix, "close")
     dialog.worker_thread.doWork()
     processing.assert_called_once()
-    close.assert_not_called()
+    assert list(dialog.matrix) == cores
     dialog.job_finished_from_thread()
     dialog.close()
 
@@ -57,7 +54,7 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
         "NODES" if is_delaunay else "ZONES": QgsProject.instance().mapLayersByName("nodes")[0],
         "NODE_ID_FIELD" if is_delaunay else "ZONE_ID_FIELD": "node_id",
         "MATRIX_PATH": str(matrix_path),
-        "MATRIX_CORES": ",".join(dialog.matrix.view_names),
+        "MATRIX_CORES": ",".join(cores),
         "BLOCK_CENTROID_FLOWS": False,
         "OUTPUT": "TEMPORARY_OUTPUT",
     }
@@ -70,7 +67,7 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
         directed = {}
         for feature in output.getFeatures():
             a, b = feature[a_field], feature[b_field]
-            for core in dialog.matrix.view_names:
+            for core in cores:
                 directed[a, b, core] = feature[f"{core}_{suffixes[0]}"]
                 directed[b, a, core] = feature[f"{core}_{suffixes[1]}"]
         return directed
