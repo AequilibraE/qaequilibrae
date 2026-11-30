@@ -3,7 +3,6 @@ from os.path import dirname, join
 
 import numpy as np
 import qgis
-from aequilibrae.matrix.aequilibrae_matrix import AequilibraeMatrix, CORE_NAME_MAX_LENGTH
 from qgis.PyQt import uic
 from qgis.PyQt.QtCore import Qt, QSize
 from qgis.PyQt.QtGui import QKeySequence
@@ -46,7 +45,7 @@ class LoadMatrixDialog(QDialog, FORM_CLASS):
         self.cells = None
         self.matrix_count = 0
         self.matrices = {}
-        self.matrix = AequilibraeMatrix()
+        self.matrix = None
         self.error = None
         self.__current_name = None
 
@@ -174,11 +173,7 @@ class LoadMatrixDialog(QDialog, FORM_CLASS):
                     self.exit_procedure()
 
     def __create_appropriate_name(self, nm: str) -> str:
-        nm = nm.replace(" ", "_")
-        if len(nm) > CORE_NAME_MAX_LENGTH - 3:
-            nm = nm[:47]
-
-        return nm
+        return nm.replace(" ", "_")
 
     def load_the_matrix(self):
         self.has_errors()
