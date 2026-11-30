@@ -2,7 +2,7 @@
 # nothing downstream treats matrix, field, VDF or algorithm names as case-sensitive
 traffic_classes:
     - car:
-        matrix_name: Demand_OMX
+        matrix_name: Demand.OMX
         matrix_core: matrix
         network_mode: c
         pce: 1.0

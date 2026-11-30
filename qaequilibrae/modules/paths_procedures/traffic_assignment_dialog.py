@@ -73,7 +73,7 @@ class TrafficAssignmentDialog(BaseDialog):
         self._from_yaml = False
 
         # Signals for the project tab
-        self.but_load_yaml.clicked.connect(self._load_configs)
+        self.but_load_yaml.clicked.connect(self.load_yaml)
 
         # Signals for the matrix_procedures tab
         self.but_add_skim.clicked.connect(self._add_skimming)
@@ -166,6 +166,14 @@ class TrafficAssignmentDialog(BaseDialog):
             raise ValueError(f"'{value}' is not an available {description}. Options are: {options}")
         combo.setCurrentIndex(idx)
 
+    def load_yaml(self):
+        try:
+            self._load_configs()
+        except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as error:
+            self.qgis_project.iface_error_message(str(error), self.tr("Could not load assignment settings"))
+        finally:
+            self._from_yaml = False
+
     def _load_configs(self):
         # Let's open the YAML config file
         file_path = self._browse_yaml_path()
@@ -185,7 +193,7 @@ class TrafficAssignmentDialog(BaseDialog):
                     self.tbl_core_list.clearSelection()
                     selection = self.tbl_core_list.selectionModel()
                     model = selection.model()
-                    names = [model.index(row, 0).data() for row in range(model.rowCount())]
+                    names = [model.index(row, 0).data() for row in range(model.rowCount(self.tbl_core_list.rootIndex()))]
                     flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
                     for core in cores:
                         selection.select(selection.model().index(names.index(core), 0), flags)
