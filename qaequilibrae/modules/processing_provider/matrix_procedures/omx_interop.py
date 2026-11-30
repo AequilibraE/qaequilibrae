@@ -21,7 +21,7 @@ from qgis.core import (
     QgsProcessingParameterNumber,
     QgsProcessingParameterString,
 )
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import QMetaType
 
 from qaequilibrae.modules.processing_provider.project_algorithm import ProcessingAlgorithm
 from qaequilibrae.qgis_logging import get_logger, with_processing_feedback
@@ -30,10 +30,10 @@ logger = get_logger(__name__)
 
 FIELDS = QgsFields()
 for field in (
-    QgsField("origin", QVariant.LongLong),
-    QgsField("destination", QVariant.LongLong),
-    QgsField("core", QVariant.String),
-    QgsField("value", QVariant.Double),
+    QgsField("origin", QMetaType.Type.LongLong),
+    QgsField("destination", QMetaType.Type.LongLong),
+    QgsField("core", QMetaType.Type.QString),
+    QgsField("value", QMetaType.Type.Double),
 ):
     FIELDS.append(field)
 
@@ -207,8 +207,8 @@ class OmxZoneSlice(ProcessingAlgorithm):
                 else:
                     raise ValueError(f"Invalid slice direction: {direction}")
                 fields = QgsFields()
-                fields.append(QgsField("zone_id", QVariant.LongLong))
-                fields.append(QgsField("data", QVariant.Double))
+                fields.append(QgsField("zone_id", QMetaType.Type.LongLong))
+                fields.append(QgsField("data", QMetaType.Type.Double))
                 sink, destination = self.parameterAsSink(
                     parameters, self.OUTPUT, context, fields, Qgis.WkbType.NoGeometry, QgsCoordinateReferenceSystem()
                 )

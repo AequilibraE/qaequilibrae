@@ -85,6 +85,8 @@ class IterativeProportionalFitting(ProjectAlgorithm):
                 ipf.fit()
                 if ipf.error is not None:
                     raise ValueError(str(ipf.error))
+                if ipf.output is None:
+                    raise ValueError("IPF did not produce an output matrix")
                 ipf.output.save_as_omx(Path(output_path))
         except Exception as error:
             raise QgsProcessingException(self.tr(str(error))) from error

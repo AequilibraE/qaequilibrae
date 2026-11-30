@@ -113,7 +113,7 @@ class DelaunayNetwork(ProcessingAlgorithm):
     BLOCK_CENTROID_FLOWS = "BLOCK_CENTROID_FLOWS"
     matrix: Any | None = None
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.NODES, self.tr("Node or centroid layer"), types=[Qgis.ProcessingSourceType.VectorAnyGeometry]
@@ -148,7 +148,7 @@ class DelaunayNetwork(ProcessingAlgorithm):
         )
 
     def processAlgorithm(
-        self, parameters: dict[str, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
+        self, parameters: dict[str | None, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
     ) -> dict[str, Any]:
         feedback = feedback or QgsProcessingFeedback()
         source = self.parameterAsSource(parameters, self.NODES, context)

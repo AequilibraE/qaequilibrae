@@ -64,6 +64,7 @@ class TripLengthDistribution(ProjectAlgorithm):
                 alpha=0.75,
             )
 
+            counts = np.asarray(counts)
             # Ignore the first bin when scaling the axes to keep short trips from hiding the tail.
             tail = counts[1:] if len(counts) > 1 else counts
             total = tail.sum()

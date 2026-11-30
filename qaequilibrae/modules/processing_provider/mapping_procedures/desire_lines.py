@@ -118,7 +118,7 @@ class DesireLines(ProcessingAlgorithm):
     OUTPUT = "OUTPUT"
     matrix: Any | None = None
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.ZONES, self.tr("Zone or centroid layer"), types=[Qgis.ProcessingSourceType.VectorAnyGeometry]
@@ -149,7 +149,7 @@ class DesireLines(ProcessingAlgorithm):
         )
 
     def processAlgorithm(
-        self, parameters: dict[str, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
+        self, parameters: dict[str | None, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
     ) -> dict[str, Any]:
         if feedback is None:
             feedback = QgsProcessingFeedback()

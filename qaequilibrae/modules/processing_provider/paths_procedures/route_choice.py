@@ -53,7 +53,7 @@ class RouteChoiceConfiguration(TypedDict):
 
 
 def run_route_choice(
-    parameters: dict[str, Any],
+    parameters: Mapping[str | None, Any],
     project: Any | None = None,
     feedback: QgsProcessingFeedback | None = None,
     zones: Any | None = None,
@@ -63,7 +63,7 @@ def run_route_choice(
     algorithm.initAlgorithm()
     algorithm.project = project
     algorithm.zones = zones
-    return algorithm.processAlgorithm(parameters, QgsProcessingContext(), feedback or QgsProcessingFeedback())
+    return algorithm.processAlgorithm(dict(parameters), QgsProcessingContext(), feedback or QgsProcessingFeedback())
 
 
 def _run_route_choice(
@@ -268,7 +268,7 @@ class RouteChoice(ProjectAlgorithm):
     project: Any | None = None
     zones: Any | None = None
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.add_project_folder_parameter()
         self.addParameter(QgsProcessingParameterString(self.MODE, self.tr("Network mode")))
         self.addParameter(
@@ -342,7 +342,7 @@ class RouteChoice(ProjectAlgorithm):
 
     def processAlgorithm(
         self,
-        parameters: dict[str, Any],
+        parameters: dict[str | None, Any],
         context: QgsProcessingContext,
         feedback: QgsProcessingFeedback | None,
     ) -> dict[str, str]:
@@ -358,7 +358,7 @@ class RouteChoice(ProjectAlgorithm):
 
     def _configuration(
         self,
-        parameters: dict[str, Any],
+        parameters: dict[str | None, Any],
         context: QgsProcessingContext,
     ) -> RouteChoiceConfiguration:
         mode = self.parameterAsString(parameters, self.MODE, context).strip()

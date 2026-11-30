@@ -52,7 +52,7 @@ class AddProjectLayer(ProjectAlgorithm):
                 if row["geometry"] is None:
                     raise QgsProcessingException(self.tr(f"Feature {identifier} has no geometry"))
                 values = record_attributes(fields, row, ignored_fields, skip_nulls=True)
-                if self.id_field:
+                if self.id_field and identifier is not None:
                     values[self.id_field] = int(identifier)
                 if self.table_name == "nodes":
                     values.setdefault("is_centroid", 0)
