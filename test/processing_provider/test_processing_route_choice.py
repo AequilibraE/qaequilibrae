@@ -10,7 +10,7 @@ from qaequilibrae.modules.processing_provider.paths_procedures.route_choice impo
     run_single_route_choice,
 )
 from qaequilibrae.modules.processing_provider.project_algorithm import ProjectAlgorithm
-from test.utilities import create_matrix
+from aequilibrae.matrix import from_dict
 
 
 def _parameters(project_path, **overrides):
@@ -22,10 +22,10 @@ def _parameters(project_path, **overrides):
         RouteChoice.MAX_ROUTES: 3,
         RouteChoice.MAX_DEPTH: 0,
         RouteChoice.PENALTY: 1.0,
-        RouteChoice.CUTOFF: 0.0,
+        RouteChoice.COST_RATIO: 0.0,
         RouteChoice.BETA: 1.1,
         RouteChoice.BLOCK_CENTROID_FLOWS: False,
-        RouteChoice.MATRIX_NAME: "demand_omx",
+        RouteChoice.MATRIX_NAME: "demand.omx",
         RouteChoice.MATRIX_CORES: "matrix",
         RouteChoice.JOB: "assign",
         RouteChoice.RESULT_NAME: "processing_route_choice",
@@ -66,44 +66,20 @@ def test_route_choice_assignment_runs_as_processing_operation(sf_project):
     assert get_active_project() is project
 
 
-def test_single_route_choice_uses_shared_graph_without_changing_project(sf_project):
+def test_single_route_choice_returns_plot_data(sf_project):
     project = sf_project.project
-    project.network.build_graphs(modes=["c"])
-    original_graph = project.network.graphs["c"]
     configuration = {
         "mode": "c",
         "utility_fields": [(0.01, "distance")],
         "excluded_links": [],
         "block_centroid_flows": False,
         "algorithm": "bfsle",
-        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "cutoff_prob": 0.0, "beta": 1.1},
+        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "beta": 1.1},
     }
 
-    choice, graph = run_single_route_choice(project, configuration, 1, 15, 1.0)
-
-    assert not choice.get_results().empty
-    assert graph is not original_graph
-    assert project.network.graphs["c"] is original_graph
-    assert "__utility__" not in original_graph.network.columns
+    results = run_single_route_choice(project, configuration, 1, 15, 1.0)
+    assert not results.empty
     assert get_active_project() is project
-
-
-def test_single_route_choice_does_not_leave_a_new_cached_graph(sf_project):
-    project = sf_project.project
-    project.network.graphs.pop("c", None)
-    configuration = {
-        "mode": "c",
-        "utility_fields": [(0.01, "distance")],
-        "excluded_links": [],
-        "block_centroid_flows": False,
-        "algorithm": "bfsle",
-        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "cutoff_prob": 0.0, "beta": 1.1},
-    }
-
-    choice, _ = run_single_route_choice(project, configuration, 1, 15, 1.0)
-
-    assert not choice.get_results().empty
-    assert "c" not in project.network.graphs
 
 
 def test_route_choice_build_saves_choice_sets(sf_project):
@@ -122,13 +98,11 @@ def test_route_choice_build_saves_choice_sets(sf_project):
 
 def test_route_choice_saves_select_link_outputs(coquimbo_project):
     project = coquimbo_project.project
-    matrix_path = project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), matrix_path)
-    project.matrices.update_database()
-    project.matrices.reload()
+    matrix = from_dict({"demand": np.full((133, 133), 10.0)}, index=np.arange(1, 134))
+    project.matrices.save_matrix("demand.omx", matrix)
     parameters = _parameters(
         project.project_base_path,
-        MATRIX_NAME="demand_omx",
+        MATRIX_NAME="demand.omx",
         MATRIX_CORES="demand",
         SELECT_LINKS=["bridge", "7369:AB,20983:AB"],
         SELECT_LINK_NAME="processing_route_sl.v1",
@@ -142,9 +116,9 @@ def test_route_choice_saves_select_link_outputs(coquimbo_project):
     assert matrix_path.is_file()
 
 
-def test_route_choice_does_not_overwrite_legacy_select_link_matrix(sf_project):
+def test_route_choice_does_not_overwrite_select_link_matrix(sf_project):
     project = sf_project.project
-    existing_matrix = project.project_base_path / "matrices" / "processing_route_sl.omx"
+    existing_matrix = project.project_base_path / "matrices" / "processing_route_sl.v1.omx"
     existing_matrix.write_bytes(b"existing matrix")
     parameters = _parameters(
         project.project_base_path,
@@ -161,7 +135,7 @@ def test_route_choice_does_not_overwrite_legacy_select_link_matrix(sf_project):
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
-        ({"MATRIX_CORES": "missing_core"}, "does not contain"),
+        ({"MATRIX_CORES": "missing_core"}, "missing_core"),
         ({"UTILITY_FIELDS": [1.0, "missing_field"]}, "not available"),
         ({"EXCLUDED_LINKS": "invalid"}, "must be integers"),
     ],
@@ -199,7 +173,7 @@ def test_route_choice_cancellation_does_not_write_outputs(sf_project):
 
 
 def test_route_choice_cancellation_after_compute_does_not_save(sf_project, monkeypatch):
-    from aequilibrae.paths import RouteChoice as AequilibraeRouteChoice
+    from aequilibrae.route_choice import RouteChoice as AequilibraeRouteChoice
 
     project = sf_project.project
     feedback = QgsProcessingFeedback()

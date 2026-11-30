@@ -1,6 +1,6 @@
 import numpy as np
 from qgis.PyQt.QtCore import QMetaType
-from qgis.core import QgsVectorLayer, QgsProject, QgsField, QgsFeature, QgsSimpleLineSymbolLayer
+from qgis.core import QgsVectorLayer, QgsProject, QgsField, QgsFeature, QgsFeatureRequest, QgsSimpleLineSymbolLayer
 
 from qaequilibrae.modules.common_tools.auxiliary_functions import get_vector_layer_by_name
 
@@ -8,24 +8,24 @@ from qaequilibrae.modules.common_tools.auxiliary_functions import get_vector_lay
 def plot_results(results, from_node, to_node, link_layer):
     links = set_links_width(results)
 
-    exp = '"link_id" IN {}'.format(tuple(links.keys()))
-    link_layer.selectByExpression(exp)
-
-    selected_features = [f for f in link_layer.getSelectedFeatures()]
+    ids = ",".join(str(int(link)) for link in links)
+    selected_features = (
+        link_layer.getFeatures(QgsFeatureRequest().setFilterExpression(f'"link_id" IN ({ids})')) if ids else ()
+    )
 
     temp_layer_name = f"route_set-{from_node}-{to_node}"
 
-    # Check if layer exists, and if so, remove it
-    lyr = get_vector_layer_by_name(temp_layer_name)
-    if lyr is not None:
-        QgsProject.instance().removeMapLayers([lyr.id()])
-
-    temp_layer = QgsVectorLayer("LineString?crs={}".format(link_layer.crs().authid()), temp_layer_name, "memory")
+    temp_layer = get_vector_layer_by_name(temp_layer_name)
+    is_new = temp_layer is None
+    if is_new:
+        temp_layer = QgsVectorLayer(f"LineString?crs={link_layer.crs().authid()}", temp_layer_name, "memory")
+        temp_layer.dataProvider().addAttributes(
+            [QgsField("link_id", QMetaType.Type.QString), QgsField("probability", QMetaType.Type.Double)]
+        )
+        temp_layer.updateFields()
     provider = temp_layer.dataProvider()
-    provider.addAttributes(
-        [QgsField("link_id", QMetaType.Type.QString), QgsField("probability", QMetaType.Type.Double)]
-    )
-    temp_layer.updateFields()
+    if not is_new:
+        provider.truncate()
 
     features = []
     for feature in selected_features:
@@ -37,14 +37,14 @@ def plot_results(results, from_node, to_node, link_layer):
 
     provider.addFeatures(features)
 
-    symbol_layer = create_style()
-
-    temp_layer.renderer().symbol().appendSymbolLayer(symbol_layer)
-    temp_layer.renderer().symbol().deleteSymbolLayer(0)
-    temp_layer.triggerRepaint()
-
-    link_layer.removeSelection()
-    QgsProject.instance().addMapLayer(temp_layer)
+    temp_layer.updateExtents()
+    if is_new:
+        symbol = temp_layer.renderer().symbol()
+        symbol.appendSymbolLayer(create_style())
+        symbol.deleteSymbolLayer(0)
+        QgsProject.instance().addMapLayer(temp_layer)
+    else:
+        temp_layer.triggerRepaint()
 
 
 def set_links_width(results):

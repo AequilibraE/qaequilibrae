@@ -1,9 +1,9 @@
 """Build route choice sets and assign demand."""
 
 from collections.abc import Hashable, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Iterator, TypedDict, cast
+from typing import Any, TypedDict, cast
 
 import geopandas as gpd
 import numpy as np
@@ -72,6 +72,12 @@ def _run_route_choice(
     zones_layer: Any | None,
     feedback: QgsProcessingFeedback | None,
 ) -> dict[str, str]:
+    from aequilibrae.matrix import from_df
+    from aequilibrae.route_choice import RouteChoice as AequilibraERouteChoice, SubAreaAnalysis
+
+    from ..transit_procedures.transit_assignment_runner import _use_python_signals_for_compiled_progress
+
+    _use_python_signals_for_compiled_progress()
     push_info(feedback, "Opening AequilibraE project")
     with borrow_project(project_or_folder) as project:
         _check_canceled(feedback)
@@ -80,34 +86,32 @@ def _run_route_choice(
         routes_folder = Path(project.project_base_path) / "route_choice"
         _check_output_names(project, configuration, routes_folder)
 
-        with _load_demand(project, matrix_name, configuration["matrix_cores"]) as matrix:
-            graph = _build_utility_graph(project, configuration)
+        cores = configuration["matrix_cores"]
+        if not cores:
+            raise RouteChoiceError("At least one demand core is required")
+        with nullcontext(project.matrices.get_matrix(matrix_name, subset=cores)) as matrix:
+            graph = _build_utility_graph(project, configuration, nodes=matrix.index)
             if configuration["sub_area"]:
                 if zones_layer is None:
                     raise RouteChoiceError("A polygon layer is required for sub-area analysis")
                 zones_data = zones_layer if hasattr(zones_layer, "to_crs") else geodataframe_from_layer(zones_layer)
                 polygon, crs = model_area_polygon(zones_data)
-                zones = gpd.GeoDataFrame(geometry=[polygon], crs=crs)
+                zones = gpd.GeoDataFrame(geometry=[polygon], crs=crs).to_crs(4326)
                 routes_folder.mkdir(parents=True, exist_ok=True)
-                from aequilibrae.paths import SubAreaAnalysis
-
-                sub_area = SubAreaAnalysis(graph, zones, matrix)
+                sub_area = SubAreaAnalysis(graph, zones, matrix, project=project)
                 sub_area.rc.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
+                sub_area.rc.prepare()
                 push_info(feedback, "Running sub-area route-choice analysis")
                 sub_area.rc.execute(True)
                 sub_area_matrix = sub_area.post_process().reset_index().infer_objects()
                 sub_area_matrix = sub_area_matrix.groupby(["origin id", "destination id"]).sum()
                 sub_area_matrix.to_parquet(routes_folder / f"{output_name}.parquet")
-                nodes = np.unique(sub_area_matrix.reset_index()[["origin id", "destination id"]].to_numpy().reshape(-1))
-                graph.prepare_graph(nodes)
-                graph.set_graph("__utility__")
-                matrix = sub_area_matrix
-
-            from aequilibrae.paths import RouteChoice as AequilibraERouteChoice
+                matrix = from_df(sub_area_matrix.reset_index(), "origin id", "destination id", sparse=True)
+                graph = _build_utility_graph(project, configuration, nodes=matrix.index)
 
             route_choice = AequilibraERouteChoice(graph, project=project)
             route_choice.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
-            route_choice.add_demand(matrix)
+            route_choice.set_demand(matrix)
             route_choice.prepare()
             if configuration["select_links"]:
                 selections = cast(
@@ -143,28 +147,13 @@ def _run_route_choice(
             if configuration["select_links"]:
                 select_link_name = configuration["select_link_name"]
                 route_choice.save_select_link_flows(select_link_name, project=project)
-                matrix_path = Path(project.matrices.fldr) / f"{select_link_name}.omx"
-                # AequilibraE replaces dotted name suffixes when saving the OMX file.
-                legacy_path = (Path(project.matrices.fldr) / select_link_name).with_suffix(".omx")
-                if legacy_path != matrix_path and not matrix_path.exists() and legacy_path.exists():
-                    legacy_path.rename(matrix_path)
+                matrix_path = project.matrices.folder / f"{select_link_name}.omx"
+                route_choice.save_select_link_matrices(select_link_name, project=project)
                 outputs[RouteChoice.OUTPUT_SELECT_LINK_FLOWS] = f"{select_link_name}_uncompressed"
                 outputs[RouteChoice.OUTPUT_SELECT_LINK_MATRIX] = str(matrix_path)
 
     push_info(feedback, "Route-choice operation completed")
     return outputs
-
-
-@contextmanager
-def _load_demand(project: Any, matrix_name: str, cores: list[str]) -> Iterator[Any]:
-    matrix = project.matrices.get_matrix(matrix_name)
-    try:
-        if not cores or any(core not in matrix.names for core in cores):
-            raise RouteChoiceError(f"Demand matrix '{matrix_name}' does not contain the requested core(s)")
-        matrix.computational_view(cores)
-        yield matrix
-    finally:
-        matrix.close()
 
 
 def run_single_route_choice(
@@ -173,43 +162,34 @@ def run_single_route_choice(
     origin: int,
     destination: int,
     demand: float,
-) -> tuple[Any, Any]:
-    """Compute one OD route choice for interactive plotting; the caller owns both results."""
-    from aequilibrae.paths import RouteChoice as AequilibraERouteChoice
+    *,
+    network=None,
+) -> Any:
+    """Compute one OD route choice and return data for plotting."""
+    from aequilibrae.route_choice import RouteChoice as AequilibraERouteChoice
 
-    graph = _build_utility_graph(project, configuration, nodes=np.array([origin, destination], dtype=np.int64))
+    from ..transit_procedures.transit_assignment_runner import _use_python_signals_for_compiled_progress
+
+    _use_python_signals_for_compiled_progress()
+    graph = _build_utility_graph(project, configuration, nodes=np.unique([origin, destination]), network=network)
     route_choice = AequilibraERouteChoice(graph)
     route_choice.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
     route_choice.execute_single(origin, destination, demand)
-    return route_choice, graph
+    return route_choice.get_results()
 
 
-def _build_utility_graph(project: Any, configuration: Mapping[str, Any], nodes: Any | None = None) -> Any:
+def _build_utility_graph(project, configuration, nodes=None, *, network=None):
     mode = configuration["mode"]
-    # build_graphs replaces the project's cached graph. Keep the fresh graph for
-    # this operation without discarding any graph configured by another tool.
-    previous_graph = project.network.graphs.get(mode)
-    try:
-        project.network.build_graphs(modes=[mode])
-        graph = project.network.graphs[mode]
-    finally:
-        if previous_graph is None:
-            project.network.graphs.pop(mode, None)
-        else:
-            project.network.graphs[mode] = previous_graph
-    graph.network = graph.network.assign(__utility__=0.0)
-    if configuration["excluded_links"]:
-        graph.exclude_links(configuration["excluded_links"])
-    graph.prepare_graph(graph.centroids if nodes is None else nodes)
-
-    utility = np.zeros((1, graph.graph.shape[0]))
+    if network is None:
+        network = project.road.build_network(modes=[mode])
+    utility = np.zeros(network.mapping.link_count)
     for coefficient, field in configuration["utility_fields"]:
-        if field not in graph.graph:
-            raise RouteChoiceError(f"Utility field '{field}' is not available in the mode graph")
-        utility += coefficient * graph.graph[field].array
-    graph.graph["__utility__"] = utility.reshape(graph.graph.shape[0], 1)
-    graph.set_blocked_centroid_flows(configuration["block_centroid_flows"])
-    graph.set_graph("__utility__")
+        if field not in network.fields:
+            raise RouteChoiceError(f"Utility field '{field}' is not available in the network")
+        utility += coefficient * network.field_values(field)
+    utility[np.isin(network.link_ids, configuration["excluded_links"])] = np.inf
+    graph = network.build_graph(mode, centroids=nodes, block_centroid_flows=configuration["block_centroid_flows"])
+    graph.set_costs(utility)
     return graph
 
 
@@ -232,14 +212,20 @@ def _check_output_names(
             raise RouteChoiceError(f"Results table '{name}' already exists")
     if configuration["select_links"]:
         matrix_name = configuration["select_link_name"]
-        matrix_path = Path(project.matrices.fldr) / f"{matrix_name}.omx"
-        legacy_path = (Path(project.matrices.fldr) / matrix_name).with_suffix(".omx")
-        if project.matrices.check_exists(matrix_name) or matrix_path.exists() or legacy_path.exists():
+        if project.matrices.file_exists(f"{matrix_name}.omx"):
             raise RouteChoiceError(f"Matrix '{matrix_name}' already exists")
     if configuration["sub_area"]:
         path = routes_folder / f"{configuration['output_name']}.parquet"
         if path.exists():
             raise RouteChoiceError(f"Sub-area output '{path.name}' already exists")
+
+
+def route_cost_filter(ratio):
+    if ratio == 0:
+        return {}
+    if not np.isfinite(ratio) or ratio < 1:
+        raise RouteChoiceError("Maximum route cost ratio must be at least 1, or 0 to disable it")
+    return {"disutility_cutoff_constant": 0.0, "disutility_cutoff_coefficient": ratio}
 
 
 def _check_canceled(feedback: QgsProcessingFeedback | None) -> None:
@@ -261,7 +247,7 @@ class RouteChoice(ProjectAlgorithm):
     MAX_ROUTES = "MAX_ROUTES"
     MAX_DEPTH = "MAX_DEPTH"
     PENALTY = "PENALTY"
-    CUTOFF = "CUTOFF"
+    COST_RATIO = "COST_RATIO"
     BETA = "BETA"
     BLOCK_CENTROID_FLOWS = "BLOCK_CENTROID_FLOWS"
     MATRIX_NAME = "MATRIX_NAME"
@@ -309,7 +295,10 @@ class RouteChoice(ProjectAlgorithm):
         self.addParameter(QgsProcessingParameterNumber(self.PENALTY, self.tr("Link penalty"), defaultValue=1.0))
         self.addParameter(
             QgsProcessingParameterNumber(
-                self.CUTOFF, self.tr("Probability cutoff"), defaultValue=0.0, minValue=0, maxValue=1
+                self.COST_RATIO,
+                self.tr("Maximum cost relative to cheapest route (0 disables filter)"),
+                defaultValue=0.0,
+                minValue=0,
             )
         )
         self.addParameter(QgsProcessingParameterNumber(self.BETA, self.tr("PSL beta"), defaultValue=1.0))
@@ -426,7 +415,7 @@ class RouteChoice(ProjectAlgorithm):
                 "max_routes": max_routes,
                 "max_depth": max_depth,
                 "penalty": penalty,
-                "cutoff_prob": self.parameterAsDouble(parameters, self.CUTOFF, context),
+                **route_cost_filter(self.parameterAsDouble(parameters, self.COST_RATIO, context)),
                 "beta": self.parameterAsDouble(parameters, self.BETA, context),
                 "store_results": job != "assign" or save_choice_sets,
             },

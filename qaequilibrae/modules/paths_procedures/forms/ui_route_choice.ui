@@ -38,7 +38,7 @@
           <item row="2" column="0">
            <widget class="QLabel" name="label_15">
             <property name="text">
-             <string>Probability cutoff</string>
+             <string>Maximum cost ratio (0 disables)</string>
             </property>
            </widget>
           </item>

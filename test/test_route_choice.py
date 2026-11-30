@@ -9,13 +9,14 @@ from qgis.core import QgsProcessingContext, QgsProcessingFeedback, QgsProject
 from qaequilibrae.modules.paths_procedures.execute_single_dialog import ExecuteSingleDialog
 from qaequilibrae.modules.paths_procedures.route_choice_dialog import RouteChoiceDialog
 from qaequilibrae.modules.processing_provider.paths_procedures.route_choice import RouteChoice, _build_utility_graph
-from .utilities import create_matrix
+from aequilibrae.matrix import from_dict
 
 
 @pytest.mark.parametrize("cob_field", ["distance", "free_flow_time"])
 def test_execute_single(sf_project, qtbot, cob_field):
     dialog = RouteChoiceDialog(sf_project)
 
+    dialog.cob_mode.setCurrentText("car (c)")
     # Choice set generation
     dialog.max_routes.setText("3")
 
@@ -39,7 +40,7 @@ def test_execute_single(sf_project, qtbot, cob_field):
 
     layers = list(QgsProject.instance().mapLayers().values())
     layers = [lyr.name() for lyr in layers]
-    assert "route_set-1-15" in layers
+    assert "route_set-1-15" in layers, sf_project.iface.messageBar().messages
 
     # Check if dialog was closed
     assert not dialog.isVisible()
@@ -71,27 +72,21 @@ def test_invalid_single_route_node_does_not_crash(sf_project):
 
 
 def test_execute_single_dialog(coquimbo_project, qtbot):
-    project = coquimbo_project.project
-    project.network.build_graphs(modes=["c"])
-
-    graph = project.network.graphs["c"]
-    graph.network = graph.network.assign(__utility__=graph.network.distance * 0.011)
-    graph.prepare_graph(graph.centroids)
-    graph.set_graph("__utility__")
-    graph.set_blocked_centroid_flows(False)
-
     params = {
-        "algorithm": "bfsle",
         "matrix": 1.0,
         "node_from": "77011",
         "node_to": "74089",
-        "kwargs": {
-            "max_routes": 3,
-            "beta": 1.1,
+        "configuration": {
+            "mode": "c",
+            "utility_fields": [(0.011, "distance")],
+            "excluded_links": [],
+            "block_centroid_flows": False,
+            "algorithm": "bfsle",
+            "kwargs": {"max_routes": 3, "beta": 1.1},
         },
     }
 
-    dialog = ExecuteSingleDialog(coquimbo_project, graph, coquimbo_project.layers["links"][0], params)
+    dialog = ExecuteSingleDialog(coquimbo_project, coquimbo_project.layers["links"][0], params)
     dialog.debouncer.delay_ms = 100
     dialog.node_from.clear()
     qtbot.mouseClick(dialog.node_from, Qt.MouseButton.LeftButton)
@@ -180,11 +175,9 @@ def test_dialog_assignment_matches_processing(sf_project, qtbot):
     pd.testing.assert_frame_equal(dialog_flows, processing_flows)
 
 
-def test_build_and_save(ae_with_project, qtbot):
-    dialog = RouteChoiceDialog(ae_with_project)
-
-    dialog.matrices.reload()
-    dialog.list_matrices()
+def test_build_and_save(sf_project, qtbot):
+    dialog = RouteChoiceDialog(sf_project)
+    dialog.cob_mode.setCurrentText("car (c)")
 
     # Choice set generation
     dialog.max_routes.setText("3")
@@ -199,7 +192,7 @@ def test_build_and_save(ae_with_project, qtbot):
     # Graph configuration
     dialog.chb_check_centroids.setChecked(False)
 
-    dialog.cob_matrices.setCurrentText("demand")
+    dialog.cob_matrices.setCurrentText("demand.omx")
     qtbot.mouseClick(dialog.but_build_and_save, Qt.MouseButton.LeftButton)
 
     counter = 0
@@ -210,17 +203,13 @@ def test_build_and_save(ae_with_project, qtbot):
 
     assert counter == 24
 
-    messagebar = ae_with_project.iface.messageBar()
+    messagebar = sf_project.iface.messageBar()
     assert "Success:Route choice sets saved to" in messagebar.messages[3][0]
 
 
 def create_dialog_with_matrix(project):
-    pth = project.project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), pth)
-
-    matrices = project.project.matrices
-    matrices.update_database()
-    matrices.reload()
+    matrix = from_dict({"demand": np.full((133, 133), 10.0)}, index=np.arange(1, 134))
+    project.project.matrices.save_matrix("demand.omx", matrix)
 
     return RouteChoiceDialog(project)
 
@@ -233,9 +222,6 @@ def test_sub_area_analysis(coquimbo_project, qtbot):
     exp = '"zone_id" IN (29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 49, 50, 51, 52, 57, 58, 59, 60)'
     zones = dialog.qgis_project.layers["zones"][0]
     zones.selectByExpression(exp)
-
-    dialog.matrices.reload()
-    dialog.list_matrices()
 
     # Choice set generation
     dialog.max_routes.setText("3")
@@ -259,6 +245,7 @@ def test_sub_area_analysis(coquimbo_project, qtbot):
     # Execute workflow
     dialog.chb_save_choice_set.setChecked(True)
     dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand.omx")
     dialog.ln_rc_output.setText("route_choice_for_subarea")
     qtbot.mouseClick(dialog.but_perform_assig, Qt.MouseButton.LeftButton)
 
@@ -272,9 +259,6 @@ def test_sub_area_analysis(coquimbo_project, qtbot):
 
 def test_select_link_analysis(coquimbo_project, qtbot):
     dialog = create_dialog_with_matrix(coquimbo_project)
-
-    dialog.matrices.reload()
-    dialog.list_matrices()
 
     # Choice set generation
     dialog.max_routes.setText("3")
@@ -313,7 +297,7 @@ def test_select_link_analysis(coquimbo_project, qtbot):
     dialog.cob_matrices.setCurrentText("demand_omx")
     qtbot.mouseClick(dialog.but_perform_assig, Qt.MouseButton.LeftButton)
 
-    matrices = listdir(dialog.project.matrices.fldr)
+    matrices = listdir(dialog.project.matrices.folder)
     assert "select_link_analysis.omx" in matrices
 
     with coquimbo_project.project.results_connection as conn:
@@ -325,7 +309,8 @@ def _dialog_with_graph(project, qtbot):
     dialog = RouteChoiceDialog(project)
 
     dialog.cob_net_field.setCurrentText("free_flow_time")
-    dialog.ln_parameter.setText("-0.01")
+    dialog.ln_parameter.setText("0.01")
+    dialog.cob_mode.setCurrentText("car (c)")
     qtbot.mouseClick(dialog.but_add_to_cost, Qt.MouseButton.LeftButton)
 
     dialog.chb_check_centroids.setChecked(False)
@@ -345,11 +330,8 @@ def test_network_fix_is_picked_up_when_dialog_reopens(sf_project, qtbot):
     with project.db_connection as conn:
         conn.execute("UPDATE links SET free_flow_time = NULL WHERE link_id = 1")
 
-    dialog, graph = _dialog_with_graph(sf_project, qtbot)
-
-    assert pd.isna(graph.graph["free_flow_time"]).any()
-
-    dialog.close()
+    with pytest.raises(ValueError, match="NaN"):
+        _dialog_with_graph(sf_project, qtbot)
 
     # The user fixes the network and opens the dialog again, without closing the project
     with project.db_connection as conn:
@@ -357,7 +339,7 @@ def test_network_fix_is_picked_up_when_dialog_reopens(sf_project, qtbot):
 
     dialog, graph = _dialog_with_graph(sf_project, qtbot)
 
-    assert not pd.isna(graph.graph["free_flow_time"]).any()
+    assert np.isfinite(graph.cost).all()
 
     dialog.close()
 
@@ -475,16 +457,9 @@ def test_max_depth(coquimbo_project, par, error):
     assert messagebar.messages[2][0] == f"Input error:{error}"
 
 
-@pytest.mark.parametrize(
-    "par,error",
-    [
-        ("", "Probability cutoff needs to be a positive float value"),
-        ("abc", "Probability cutoff needs to be a positive float value"),
-        ("1.3", "Probability cutoff assumes values between 0.0 and 1.0"),
-        ("-0.5", "Probability cutoff needs to be a positive float value"),
-    ],
-)
-def test_cutoff(coquimbo_project, par, error):
+@pytest.mark.parametrize("par", ["", "abc", "0.5", "-0.5"])
+def test_cost_ratio(coquimbo_project, par):
+    error = "Maximum route cost ratio must be at least 1, or 0 to disable it"
     dialog = create_dialog_with_matrix(coquimbo_project)
 
     dialog.max_routes.setText("1")
@@ -513,7 +488,6 @@ def test_penalty(coquimbo_project, par, error):
     dialog.cob_algo.setCurrentText("BFSLE with Link Penalization")
     dialog.max_routes.setText("1")
     dialog.max_depth.setText("1")
-    dialog.ln_cutoff.setText("0.5")
     dialog.penalty.setText(par)
     dialog.job = None
 
@@ -536,7 +510,6 @@ def test_psl_beta(coquimbo_project, par, error):
 
     dialog.max_routes.setText("1")
     dialog.max_depth.setText("1")
-    dialog.ln_cutoff.setText("0.5")
     dialog.penalty.setText("1.0")
     dialog.ln_psl.setText(par)
     dialog.job = None

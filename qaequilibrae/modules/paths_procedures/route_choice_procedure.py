@@ -11,17 +11,22 @@ class RouteChoiceProcedure(WorkerThread):
 
     def __init__(self, parentThread, aeq_project, parameters):
         WorkerThread.__init__(self, parentThread)
-        self.project = aeq_project
+        self.network = aeq_project.road.build_network(modes=[parameters["configuration"]["mode"]])
         self.parameters = parameters
-        self.graph = None
-        self.rc = None
+        self.results = None
+        self.error = None
 
     def doWork(self):
-        self.rc, self.graph = run_single_route_choice(
-            self.project,
-            self.parameters["configuration"],
-            self.parameters["node_from"],
-            self.parameters["node_to"],
-            self.parameters["matrix"],
-        )
-        self.signal.emit(["finished"])
+        try:
+            self.results = run_single_route_choice(
+                None,
+                self.parameters["configuration"],
+                self.parameters["node_from"],
+                self.parameters["node_to"],
+                self.parameters["matrix"],
+                network=self.network,
+            )
+        except Exception as error:
+            self.error = str(error)
+        finally:
+            self.signal.emit(["finished"])
