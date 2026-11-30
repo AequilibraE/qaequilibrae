@@ -106,6 +106,8 @@ class AddZonesDialog(BaseDialog):
         elif val[0] == "update":
             self.progressbar.setValue(val[1])
         elif val[0] == "finished":
+            if self.worker_thread.error:
+                self.qgis_project.iface_error_message(self.worker_thread.error)
             self.exit_procedure()
 
     def exit_procedure(self):

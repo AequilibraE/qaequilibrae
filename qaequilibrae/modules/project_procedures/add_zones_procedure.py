@@ -1,6 +1,9 @@
 import shapely.wkb
 from qgis.PyQt.QtCore import pyqtSignal
+from aequilibrae.context import activate_project, get_active_project
 from aequilibrae.utils.interface.worker_thread import WorkerThread
+
+from qaequilibrae.modules.processing_provider.project import open_project
 
 
 class AddZonesProcedure(WorkerThread):
@@ -8,28 +11,32 @@ class AddZonesProcedure(WorkerThread):
 
     def __init__(self, parentThread, project, area_layer, select_only, add_centroids, field_correspondence):
         WorkerThread.__init__(self, parentThread)
-        self.project = project
-        self.lyr = area_layer
-        self.select_only = select_only
+        self.project_path = project.project_base_path
+        self.error = None
+        features = area_layer.getSelectedFeatures() if select_only else area_layer.getFeatures()
+        self.rows = [(feature.attributes(), bytes(feature.geometry().asWkb())) for feature in features]
         self.field_corresp = field_correspondence
         self.add_centroids = add_centroids
 
     def doWork(self):
-        features = list(self.lyr.selectedFeatures()) if self.select_only else list(self.lyr.getFeatures())
-
-        self.signal.emit(["start", len(features), self.tr("Importing zones")])
-
-        idx_id = self.field_corresp["zone_id"]
-        zoning = self.project.zoning
-        for i, feat in enumerate(features):
-            zone = zoning.new(feat.attributes()[idx_id])
-            zone.geometry = shapely.wkb.loads(feat.geometry().asWkb().data())
-            for field, idx in self.field_corresp.items():
-                if idx == idx_id:
-                    continue
-                zone.__dict__[field] = feat.attributes()[idx]
-            zone.save()
-            if self.add_centroids:
-                zone.add_centroid(None)
-            self.signal.emit(["update", i + 1, f"Num. zones: {i}"])
-        self.signal.emit(["finished"])
+        active = get_active_project(must_exist=False)
+        try:
+            self.signal.emit(["start", len(self.rows), self.tr("Importing zones")])
+            with open_project(self.project_path) as project, project.db_connection:
+                zones = project.tables.zones
+                for i, (attributes, geometry) in enumerate(self.rows, start=1):
+                    values = {
+                        field: attributes[idx]
+                        for field, idx in self.field_corresp.items()
+                        if field != "area" and idx >= 0
+                    }
+                    values["zone_id"] = int(values["zone_id"])
+                    zones.insert(geometry=shapely.wkb.loads(geometry), **values)
+                    if self.add_centroids:
+                        zones.add_centroid(values["zone_id"])
+                    self.signal.emit(["update", i, f"Num. zones: {i}"])
+        except Exception as error:
+            self.error = str(error)
+        finally:
+            activate_project(active)
+            self.signal.emit(["finished"])
