@@ -604,7 +604,7 @@ class AequilibraEMenu:
     def update_project_layers(self):
         from qaequilibrae.modules.common_tools.auxiliary_functions import project_has_transit
 
-        with self.project.db_connection_spatial as conn:
+        with self.project.db_connection as conn:
             layers = [x[0] for x in conn.execute("select f_table_name from geometry_columns;").fetchall()]
 
             # Add transit_tables to layers
@@ -645,10 +645,10 @@ class AequilibraEMenu:
             self.resize_project_panel()
             conn.execute("PRAGMA temp_store = 0;")
 
-            # Creates all layers and puts them in memory
-            self.layers.clear()
-            for lyr in layers:
-                self.create_layer_by_name(lyr)
+        # The QGIS provider opens its own connection and must not wait for our transaction.
+        self.layers.clear()
+        for lyr in layers:
+            self.create_layer_by_name(lyr)
 
     def resize_project_panel(self):
         """Request room for the project controls within the available window or screen."""

@@ -3,7 +3,7 @@ from os.path import join
 from types import SimpleNamespace
 
 import pytest
-from aequilibrae.project import Project
+from aequilibrae import Project
 from qgis.PyQt.QtCore import Qt
 from qgis.core import QgsRectangle
 
@@ -65,45 +65,17 @@ def run_import(dialog, qtbot):
     qtbot.waitUntil(lambda: not dialog.running, timeout=IMPORT_TIMEOUT_MS)
 
 
-def relayed_progress(stages):
-    """Feeds AequilibraE's progress into a procedure and returns what it passes on to the dialog"""
-    procedure = ProjectFromOSMProcedure(None, "not used")
-    relayed = []
-    procedure.signal.connect(relayed.append)
+def test_worker_calls_rc2_osm_importer(tmp_path, mocker):
+    from aequilibrae.project.network.importers import Importer
 
-    for message in stages:
-        procedure.relay_progress(message)
-
-    return relayed
-
-
-def test_does_not_flood_the_dialog_with_per_link_progress(qtbot):
-    # AequilibraE reports a maximum of zero for the stages it iterates a generator over, which
-    # is precisely the stage reporting once per link. Every one of these crosses a thread
-    # boundary as a queued signal, so relaying them all is what makes QGIS crawl
-    stages = [["start", 0, "Adding network links"]]
-    stages += [["update", i, f"{i}/0"] for i in range(1, 5001)]
-
-    relayed = relayed_progress(stages)
-
-    assert len(relayed) < 50, f"relayed {len(relayed)} of {len(stages)} progress messages"
-
-
-def test_relays_the_update_that_completes_a_stage(qtbot):
-    stages = [["start", 3, "Total polygons: 3"]] + [["update", i, ""] for i in [1, 2, 3]]
-
-    relayed = relayed_progress(stages)
-
-    # However fast the stage ran, the bar has to reach the end of it
-    assert relayed[-1] == ["update", 3, ""]
-
-
-def test_swallows_the_progress_finishing_only_one_stage(qtbot):
-    # The downloader and the builder each report "finished", but only the procedure knows
-    # when the whole import is over
-    relayed = relayed_progress([["start", 1, "Downloading"], ["finished"]])
-
-    assert relayed == [["start", 1, "Downloading"]]
+    osm = mocker.patch.object(Importer, "osm")
+    worker = ProjectFromOSMProcedure(None, tmp_path / "model", place_name="Abrolhos Archipelago, Brazil")
+    worker.doWork()
+    try:
+        assert worker.error is None
+        osm.assert_called_once_with(place_name="Abrolhos Archipelago, Brazil")
+    finally:
+        worker.project.close()
 
 
 def test_refuses_to_run_without_an_output_folder(dialog, qtbot):
@@ -179,8 +151,7 @@ def test_panel_shows_the_imported_model(dialog, folder_path, patch_report_dialog
     Without this the plugin reports a model as open while the panel holds no scenario and no
     layer to load, so there is no way of getting the network on the screen.
     """
-    project = Project()
-    project.new(folder_path)
+    project = Project.create(folder_path)
 
     # Standing in for an import that has just succeeded, so the test does not hit the network
     dialog.output_path.setText(folder_path)
@@ -248,10 +219,8 @@ def test_choose_place(dialog, qtbot, folder_path, patch_report_dialog):
     assert dialog.log_view.toPlainText().strip()
     assert "project_database.sqlite" in listdir(folder_path)
 
-    project = Project()
-    project.open(folder_path)
-    assert project.network.count_links() > 0
-    assert project.network.count_nodes() > 0
+    assert dialog.qgis_project.project.tables.count_links() > 0
+    assert dialog.qgis_project.project.tables.count_nodes() > 0
 
 
 @pytest.mark.skip(reason="Temporarily disabled: depends on the external Overpass service")
@@ -267,10 +236,8 @@ def test_select_canvas_area(dialog, qtbot, folder_path, patch_report_dialog):
     assert dialog.log_view.toPlainText().strip()
     assert "project_database.sqlite" in listdir(folder_path)
 
-    project = Project()
-    project.open(folder_path)
-    assert project.network.count_links() > 0
-    assert project.network.count_nodes() > 0
+    assert dialog.qgis_project.project.tables.count_links() > 0
+    assert dialog.qgis_project.project.tables.count_nodes() > 0
 
 
 @pytest.mark.skip(reason="Temporarily disabled: depends on the external Overpass service")

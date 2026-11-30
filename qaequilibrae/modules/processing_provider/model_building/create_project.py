@@ -198,7 +198,7 @@ class CreateProjectFromOSM(ProcessingAlgorithm):
         output = self.parameterAsString(parameters, "OUTPUT", context)
         with new_project(output) as project:
             feedback.pushInfo(self.tr("Downloading and building the OSM network"))
-            project.network.create_from_osm(model_area=area, place_name=place or None, modes=modes)
+            project.tables.importer.osm(model_area=area, place_name=place or None, modes=modes)
             # The OSM importer restores the library's triggers during its build.
             reserve_node_ids_for_centroids(project)
         return {"OUTPUT": output}
