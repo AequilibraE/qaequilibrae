@@ -4,7 +4,6 @@ import numpy as np
 import openmatrix as omx
 import pandas as pd
 import pytest
-from aequilibrae.matrix import AequilibraeMatrix
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import Qt
 
@@ -18,7 +17,7 @@ DISTRIBUTION_PATH = "qaequilibrae.modules.distribution_procedures.distribution_m
 
 
 @pytest.mark.parametrize("method", ["csv", "parquet", "open layer"])
-def test_ipf(ae_with_project, folder_path, mocker, method, qtbot):
+def test_ipf(sf_project, folder_path, mocker, method, qtbot):
 
     df = pd.read_csv(get_test_data_path("SiouxFalls_project", "synthetic_future_vector.csv"))
     _ = layer_from_dataframe(df, "synthetic_future_vector")
@@ -28,7 +27,7 @@ def test_ipf(ae_with_project, folder_path, mocker, method, qtbot):
     mocked_outfile.return_value = file_path
     mocker.patch(f"{DISTRIBUTION_PATH}.exit_procedure")
 
-    dialog = DistributionModelsDialog(ae_with_project, mode="ipf")
+    dialog = DistributionModelsDialog(sf_project, mode="ipf")
 
     if method == "csv":
         dataset_path = get_test_data_path("SiouxFalls_project", "synthetic_future_vector.csv")
@@ -62,9 +61,7 @@ def test_ipf(ae_with_project, folder_path, mocker, method, qtbot):
     dialog.outfile = file_path
     dialog.load_comboboxes(dialog.datasets.keys(), dialog.cob_data)
 
-    temp = list(dialog.matrices["name"])
-    demand_idx = temp.index("demand")
-    dialog.cob_seed_mat.setCurrentIndex(demand_idx)
+    dialog.cob_seed_mat.setCurrentText("demand.omx")
     dialog.cob_seed_field.setCurrentText("matrix")
 
     dialog.cob_prod_field.setCurrentText("origins")
@@ -75,10 +72,9 @@ def test_ipf(ae_with_project, folder_path, mocker, method, qtbot):
     qtbot.waitUntil(lambda: dialog._task is None and dialog.but_run.isEnabled(), timeout=60000)
     assert isfile(file_path)
 
-    mat = AequilibraeMatrix()
-    mat.load(file_path)
-    assert mat.get_matrix("matrix").shape == (24, 24)
-    assert np.sum(np.nan_to_num(mat.get_matrix("matrix"))[:, :]) > 360600
+    with omx.open_file(file_path, "r") as matrix:
+        assert matrix["matrix"].shape == (24, 24)
+        assert np.nan_to_num(matrix["matrix"][:]).sum() > 360600
 
 
 @pytest.mark.parametrize("method", ["negative_exponential", "inverse_power", "both"])
@@ -90,12 +86,9 @@ def test_calibrate_gravity(sf_project_with_assignment, method, folder_path, mock
 
     dialog = DistributionModelsDialog(proj, mode="calibrate")
 
-    temp = list(dialog.matrices["name"])
-    imped_idx = temp.index("assignment_car")
-    demand_idx = temp.index("demand_omx")
-    dialog.cob_imped_mat.setCurrentIndex(imped_idx)
+    dialog.cob_imped_mat.setCurrentText("assignment_car.omx")
     dialog.cob_imped_field.setCurrentText("free_flow_time_final")
-    dialog.cob_seed_mat.setCurrentIndex(demand_idx)
+    dialog.cob_seed_mat.setCurrentText("demand.omx")
     dialog.cob_seed_field.setCurrentText("matrix")
 
     if method in ["negative_exponential", "both"]:
@@ -137,7 +130,7 @@ def test_calibrate_gravity(sf_project_with_assignment, method, folder_path, mock
 
 
 @pytest.mark.parametrize("method", ["negative", "power", "gamma"])
-def test_apply_gravity(ae_with_project, method, folder_path, mocker, qtbot):
+def test_apply_gravity(sf_project_with_assignment, method, folder_path, mocker, qtbot):
 
     file_path = f"{folder_path}/matrices/ADJ-TrafficAssignment_DP.omx"
     mocked_outfile = mocker.patch(f"{DISTRIBUTION_PATH}.browse_outfile")
@@ -149,15 +142,13 @@ def test_apply_gravity(ae_with_project, method, folder_path, mocker, qtbot):
 
     data_name = splitext(basename(dataset_path))[0]
 
-    dialog = DistributionModelsDialog(ae_with_project, mode="apply")
+    dialog = DistributionModelsDialog(sf_project_with_assignment, mode="apply")
     dialog._has_idx = False
 
     dialog.datasets[data_name] = dataset
     dialog.load_comboboxes(dialog.datasets.keys(), dialog.cob_data)
 
-    temp = list(dialog.matrices["name"])
-    imped_idx = temp.index("trafficassignment_dp_x_car_omx")
-    dialog.cob_imped_mat.setCurrentIndex(imped_idx)
+    dialog.cob_imped_mat.setCurrentText("assignment_car.omx")
     dialog.cob_imped_field.setCurrentText("free_flow_time_final")
 
     dialog.cob_data.setCurrentText("synthetic_future_vector")

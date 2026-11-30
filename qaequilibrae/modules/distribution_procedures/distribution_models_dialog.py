@@ -8,7 +8,6 @@ import pandas as pd
 import qgis
 from aequilibrae.distribution import SyntheticGravityModel
 from aequilibrae.distribution.synthetic_gravity_model import valid_functions
-from aequilibrae.matrix import AequilibraeMatrix
 from qgis.PyQt.QtWidgets import QTableWidgetItem, QComboBox, QDoubleSpinBox, QAbstractItemView
 from qgis.core import (
     QgsApplication,
@@ -234,10 +233,8 @@ class DistributionModelsDialog(BaseDialog):
                     ):
                         cob_dest.addItem(f)
             else:
-                file_name = self.matrices.at[cob_orig.currentIndex(), "file_name"]
-                mat = AequilibraeMatrix()
-                mat.load(self.project.project_base_path / "matrices" / file_name)
-                cob_dest.addItems(mat.names)
+                with self.project.matrices.get_matrix(d) as matrix:
+                    cob_dest.addItems(list(matrix))
 
     def load_comboboxes(self, list_to_load, data_cob):
         data_cob.clear()
@@ -266,7 +263,7 @@ class DistributionModelsDialog(BaseDialog):
             if isinstance(dictio[data_name], pd.DataFrame):
                 table.setItem(i, 1, QTableWidgetItem(str(dictio[data_name].shape[1] - 1)))
             else:
-                table.setItem(i, 1, QTableWidgetItem(str(dictio[data_name].cores)))
+                table.setItem(i, 1, QTableWidgetItem(str(len(dictio[data_name]))))
 
     def browse_outfile(self, file_type):
         file_types = {
@@ -286,11 +283,11 @@ class DistributionModelsDialog(BaseDialog):
         job = {"kind": self.job, "nan_as_zero": self.chb_empty_as_zero.isChecked()}
 
         if self.job != "ipf":
-            job["impedance_name"] = self.matrices.at[self.cob_imped_mat.currentIndex(), "name"]
+            job["impedance_name"] = self.cob_imped_mat.currentText()
             job["impedance_core"] = self.cob_imped_field.currentText()
 
         if self.job != "apply":
-            job["matrix_name"] = self.matrices.at[self.cob_seed_mat.currentIndex(), "name"]
+            job["matrix_name"] = self.cob_seed_mat.currentText()
             job["matrix_core"] = self.cob_seed_field.currentText()
 
         if self.job != "calibrate":
