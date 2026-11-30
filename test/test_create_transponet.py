@@ -105,10 +105,8 @@ def test_dialog(ae, folder_path):
     dialog.create_net()
 
     # Test assertions
-    project = Project()
-    project.open(dialog.worker_thread.proj_folder)
-
-    project_links = project.network.links.data
+    project = dialog.worker_thread.project
+    project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
     assert "fifth link" in project_links["name"].tolist()
@@ -116,16 +114,11 @@ def test_dialog(ae, folder_path):
     # Standard fields left initialized are simply empty
     assert project_links["speed_ab"].isna().all()
 
-    project_nodes = project.network.nodes.data
+    project_nodes = project.tables.nodes.data
     assert project_nodes.shape[0] == 4
     assert project_nodes[project_nodes["is_centroid"] == 1].shape[0] == 2
-
-    link_types = project.network.link_types
-    assert "a" in link_types.all_types().keys()
-
-    modes = project.network.modes
-    for mode in ["a", "r", "x"]:
-        assert mode in modes.all_modes().keys()
+    assert "a" in set(project.tables.link_types.data["link_type_id"])
+    assert {"a", "r", "x"} <= set(project.tables.list_modes())
 
 
 def test_dialog_opens_the_model_it_creates(ae, folder_path):
@@ -212,25 +205,19 @@ def test_procedure(ae, folder_path):
 
     dialog.doWork()
 
-    project = Project()
-    project.open(proj_folder)
-
-    project_links = project.network.links.data
+    project = dialog.project
+    project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
     assert "fifth link" in project_links["name"].tolist()
     assert project_links["speed_ab"].isna().all()
 
-    project_nodes = project.network.nodes.data
+    project_nodes = project.tables.nodes.data
     assert project_nodes.shape[0] == 4
     assert project_nodes[project_nodes["is_centroid"] == 1].shape[0] == 2
-
-    link_types = project.network.link_types
-    assert "a" in link_types.all_types().keys()
-
-    modes = project.network.modes
-    for mode in ["a", "r", "x"]:
-        assert mode in modes.all_modes().keys()
+    assert "a" in set(project.tables.link_types.data["link_type_id"])
+    assert {"a", "r", "x"} <= set(project.tables.list_modes())
+    project.close()
 
 
 def test_procedure_without_link_id(ae, folder_path):

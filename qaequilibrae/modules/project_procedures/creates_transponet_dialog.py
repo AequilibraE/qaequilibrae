@@ -4,7 +4,7 @@ from os.path import dirname, isdir, join
 
 import qgis
 from qgis.PyQt.QtCore import Qt
-from aequilibrae.project.network.network import Network
+from aequilibrae.project.project_creation import protected_fields, req_link_flds, req_node_flds
 from qgis.PyQt import QtWidgets, uic
 
 from qaequilibrae.modules.common_tools import LiveLogBridge, ReportDialog, connect_progress_widgets
@@ -20,8 +20,8 @@ FORM_CLASS, _ = uic.loadUiType(join(dirname(__file__), "forms/ui_transponet_cons
 # Fields of the standard AequilibraE link and node layers. Any other field is up to the user to bring from
 # the layer being imported
 extra_link_fields = ["name", "speed_ab", "speed_ba", "travel_time_ab", "travel_time_ba", "capacity_ab", "capacity_ba"]
-standard_link_fields = Network.req_link_flds + extra_link_fields
-standard_node_fields = Network.req_node_flds + ["modes", "link_types"]
+standard_link_fields = req_link_flds + extra_link_fields
+standard_node_fields = req_node_flds + ["modes", "link_types"]
 
 # Fields computed by the project's triggers, so they can never be brought from the layer
 computed_link_fields = ["a_node", "b_node", "distance"]
@@ -48,8 +48,8 @@ class CreatesTranspoNetDialog(QtWidgets.QDialog, FORM_CLASS):
 
         # The fields AequilibraE requires are taken from the layer. The remaining standard ones start out
         # initialized, as most layers being imported will not have them
-        self.from_layer_links = [fld for fld in Network.req_link_flds if fld not in computed_link_fields]
-        self.from_layer_nodes = [fld for fld in Network.req_node_flds if fld not in computed_node_fields]
+        self.from_layer_links = [fld for fld in req_link_flds if fld not in computed_link_fields]
+        self.from_layer_nodes = [fld for fld in req_node_flds if fld not in computed_node_fields]
 
         self.link_layer = False
         self.node_layer = False
@@ -161,7 +161,7 @@ class CreatesTranspoNetDialog(QtWidgets.QDialog, FORM_CLASS):
             # Repeat the change throughout
             self.node_layer = get_vector_layer_by_name(self.node_layers_list.currentText())
             standard_fields = self.standard_fields_nodes
-            unavailable_fields = Network.protected_fields + computed_node_fields
+            unavailable_fields = protected_fields + computed_node_fields
             layer = self.node_layer
 
         if layer_type == "links":
@@ -169,7 +169,7 @@ class CreatesTranspoNetDialog(QtWidgets.QDialog, FORM_CLASS):
             final_table = self.table_link_fields
             self.link_layer = get_vector_layer_by_name(self.link_layers_list.currentText())
             standard_fields = self.standard_fields_links
-            unavailable_fields = Network.protected_fields + computed_link_fields
+            unavailable_fields = protected_fields + computed_link_fields
             layer = self.link_layer
 
         if layer:
