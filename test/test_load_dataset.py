@@ -22,7 +22,7 @@ def test_load_dialog(ae_with_project, method, folder_path, timeoutDetector):
         dialog.load_fields_to_combo_boxes()
         dialog.cob_data_layer.setCurrentText("synthetic_future_vector")
 
-        out_name = f"{folder_path}/synthetic_future_vector.{method}"
+        out_name = get_test_data_path("SiouxFalls_project", f"synthetic_future_vector.{method}")
         dialog.load_with_file_name(out_name)
 
         assert dialog.worker_thread is None
