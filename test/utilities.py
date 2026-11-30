@@ -1,6 +1,7 @@
 # coding=utf-8
 """Common functionality used by regression tests."""
 
+import logging
 import os
 import sys
 from os.path import abspath, dirname, exists, join
@@ -8,7 +9,6 @@ from pathlib import Path
 from shutil import copyfile
 
 import numpy as np
-from aequilibrae.context import get_logger
 from aequilibrae.matrix import AequilibraeMatrix
 from qgis.core import (
     QgsCoordinateReferenceSystem,
@@ -21,7 +21,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QMetaType, QUrl
 
-LOGGER = get_logger()
+LOGGER = logging.getLogger("aequilibrae")
 QGIS_APP = None  # Static variable used to hold hand to running QGIS app
 CANVAS = None
 PARENT = None

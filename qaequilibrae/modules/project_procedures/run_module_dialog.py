@@ -182,7 +182,7 @@ class RunModuleDialog(BaseDialog):
 
     def check_missing_packages(self):
         try:
-            self.items = list(self.project.run._fields)
+            self.items = list(self.project.run)
             self.cob_function.addItems(self.items)
             self.do_run = True
 
@@ -318,7 +318,7 @@ class RunModuleDialog(BaseDialog):
             self.qgis_project.iface_error_message(self.tr("Please check the Parameters file"))
             return
 
-        func = getattr(self.project.run, func_name)
+        func = self.project.run[func_name]
 
         self.but_run.setEnabled(False)
 

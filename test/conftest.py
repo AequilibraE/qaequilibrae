@@ -133,7 +133,7 @@ def ae(menu_factory) -> AequilibraEMenu:
 @pytest.fixture(scope="session")
 def example_project_templates(tmp_path_factory):
     """Build the example projects once and use them as read-only templates."""
-    from aequilibrae.utils.create_example import create_example
+    from aequilibrae.examples import create_example
 
     template_root = tmp_path_factory.mktemp("example_project_templates")
     templates = {}
@@ -192,10 +192,8 @@ def sf_assignment_template(tmp_path_factory, example_project_templates):
     template_path = tmp_path_factory.mktemp("sf_assignment_template") / "model"
     copytree(example_project_templates["sioux_falls"], template_path)
 
-    project = Project()
-    project.open(template_path)
-    run_sfalls_assignment(SimpleNamespace(project=project))
-    project.close()
+    with Project(template_path) as project:
+        run_sfalls_assignment(SimpleNamespace(project=project))
 
     return template_path
 

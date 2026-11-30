@@ -15,9 +15,8 @@ def open_project(project_folder: str | Path) -> Iterator[Any]:
     except ImportError as error:
         raise QgsProcessingException("The AequilibraE Python package is not available") from error
 
-    project = Project()
     try:
-        project.open(str(project_folder))
+        project = Project(project_folder)
     except Exception as error:
         raise QgsProcessingException(f"Could not open AequilibraE project {project_folder}: {error}") from error
     try:
@@ -31,7 +30,7 @@ def borrow_project(project_or_folder: Any) -> Iterator[Any]:
     """Reuse a project or open one, then restore the active project."""
     from aequilibrae.context import activate_project, get_active_project
 
-    if hasattr(project_or_folder, "network"):
+    if hasattr(project_or_folder, "tables"):
         yield project_or_folder
         return
 

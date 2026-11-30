@@ -30,13 +30,11 @@ def new_project(folder):
     if Path(folder).exists():
         raise QgsProcessingException("The output project folder must not exist")
     active = get_active_project(must_exist=False)
-    project = Project()
     try:
-        project.new(folder)
-        reserve_node_ids_for_centroids(project)
-        yield project
+        with Project.create(folder) as project:
+            reserve_node_ids_for_centroids(project)
+            yield project
     finally:
-        project.close()
         activate_project(active)
 
 
