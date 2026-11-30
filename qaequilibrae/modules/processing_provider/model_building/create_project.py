@@ -18,7 +18,7 @@ from qgis.core import (
 
 from qaequilibrae.modules.network.node_numbering import reserve_node_ids_for_centroids
 
-from ..geometry_io.common import copy_record_attributes, ignored_input_fields, source_rows
+from ..geometry_io.common import ignored_input_fields, record_attributes, source_rows
 from ..project_algorithm import ProcessingAlgorithm
 
 
@@ -105,20 +105,17 @@ class CreateProjectFromLinkLayer(ProcessingAlgorithm):
             return {}
         output = self.parameterAsString(parameters, "OUTPUT", context)
         with new_project(output) as project:
-            for identifier in sorted(mode_ids - set(project.network.modes.all_modes())):
-                mode = project.network.modes.new(identifier)
-                mode.mode_name = identifier
-                project.network.modes.add(mode)
-            types = project.network.link_types
-            missing_types = type_names - {value.link_type for value in types.all_types().values()}
-            free_ids = [letter for letter in ascii_letters if letter not in types.all_types()]
+            tables = project.tables
+            for identifier in sorted(mode_ids - set(tables.list_modes())):
+                tables.modes.insert(mode_id=identifier, mode_name=identifier)
+            types = tables.link_types
+            missing_types = type_names - set(types.data["link_type"])
+            free_ids = types.available_ids(list(ascii_letters))
             if len(missing_types) > len(free_ids):
                 raise QgsProcessingException(self.tr("No unused link type identifiers are available"))
             for name, identifier in zip(sorted(missing_types), free_ids):
-                link_type = types.new(identifier)
-                link_type.link_type = name
-                link_type.save()
-            links = project.network.links
+                types.insert(link_type_id=identifier, link_type=name)
+            links = tables.links
             existing_fields = set(links.data.columns)
             for field in extra_fields:
                 name = field.name().lower()
@@ -132,22 +129,20 @@ class CreateProjectFromLinkLayer(ProcessingAlgorithm):
                 links.fields.add(
                     "source_id", "Link identifier from the source layer", kind if field.isNumeric() else "TEXT"
                 )
-            links.refresh_fields()
             for index, row in enumerate(rows):
                 if feedback.isCanceled():
                     break
-                link = links.new()
-                if copy_fields:
-                    copy_record_attributes(link, links, row, ignored, skip_nulls=True)
-                link.direction = int(row[fields["DIRECTION"]])
-                link.modes = row[fields["MODES"]]
-                link.link_type = row[fields["LINK_TYPE"]]
+                values = record_attributes(existing_fields, row, ignored, skip_nulls=True) if copy_fields else {}
                 if fields["SOURCE_ID"]:
-                    link.source_id = row[fields["SOURCE_ID"]]
-                link.geometry = row["geometry"]
-                link.save()
+                    values["source_id"] = row[fields["SOURCE_ID"]]
+                links.insert(
+                    direction=int(row[fields["DIRECTION"]]),
+                    modes=row[fields["MODES"]],
+                    link_type=row[fields["LINK_TYPE"]],
+                    geometry=row["geometry"],
+                    **values,
+                )
                 feedback.setProgress(100 * (index + 1) / len(rows))
-            links.fields.save()
         return {"OUTPUT": output}
 
     def shortHelpString(self):

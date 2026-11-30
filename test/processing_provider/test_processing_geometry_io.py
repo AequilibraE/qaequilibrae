@@ -20,25 +20,25 @@ from qaequilibrae.modules.processing_provider.geometry_io.modify import ModifyLi
 from qaequilibrae.modules.processing_provider.project_algorithm import ProjectAlgorithm
 
 
+@pytest.fixture
+def sioux_falls_project_path(tmp_path):
+    from aequilibrae.examples import create_example
+
+    path = tmp_path / "model"
+    with create_example(path):
+        pass
+    return str(path)
+
+
 def _project_data(project_path, table_name):
-    project = Project()
-    project.open(project_path)
-    try:
-        data = project.zoning.data if table_name == "zones" else getattr(project.network, table_name).data
-        return data.copy()
-    finally:
-        project.close()
+    with Project(project_path) as project:
+        return getattr(project.tables, table_name).data
 
 
 def _record_attributes(project_path, table_name, identifier, fields):
-    project = Project()
-    project.open(project_path)
-    try:
-        table = project.zoning if table_name == "zones" else getattr(project.network, table_name)
-        record = table.get(identifier)
+    with Project(project_path) as project:
+        record = getattr(project.tables, table_name).get(identifier)
         return {field: getattr(record, field) for field in fields}
-    finally:
-        project.close()
 
 
 def _run_algorithm(algorithm, parameters):
@@ -149,7 +149,7 @@ def test_add_nodes_without_links_are_cleaned_up(sioux_falls_project_path, source
         },
     )
 
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ValueError, match="no record"):
         _record_attributes(sioux_falls_project_path, "nodes", 9998, ["is_centroid"])
 
 
@@ -281,10 +281,8 @@ def test_add_link_type(sioux_falls_project_path):
     )
 
     assert results["LINK_TYPE_ID"] == "q"
-    project = Project()
-    project.open(sioux_falls_project_path)
-    try:
-        link_type = project.network.link_types.all_types()["q"]
+    with Project(sioux_falls_project_path) as project:
+        link_type = project.tables.link_types.get("q")
         assert (link_type.link_type, link_type.description, link_type.lanes, link_type.lane_capacity) == (
             "arterial",
             "arterial streets",
@@ -293,8 +291,6 @@ def test_add_link_type(sioux_falls_project_path):
         )
         # Sioux Falls does not have a speed column in its link type schema.
         assert getattr(link_type, "speed", None) is None
-    finally:
-        project.close()
 
 
 def test_add_mode(sioux_falls_project_path):
@@ -312,10 +308,6 @@ def test_add_mode(sioux_falls_project_path):
     )
 
     assert results["MODE_ID"] == "q"
-    project = Project()
-    project.open(sioux_falls_project_path)
-    try:
-        mode = project.network.modes.all_modes()["q"]
+    with Project(sioux_falls_project_path) as project:
+        mode = project.tables.modes.get("q")
         assert (mode.mode_name, mode.description, mode.pce, mode.vot, mode.ppv) == ("scooter", "scooters", 1.2, 20, 1.5)
-    finally:
-        project.close()

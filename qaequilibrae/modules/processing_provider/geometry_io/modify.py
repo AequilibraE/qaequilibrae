@@ -9,7 +9,7 @@ from qgis.core import (
 
 from ..project import open_project
 from ..project_algorithm import ProjectAlgorithm
-from .common import copy_record_attributes, ignored_input_fields, project_table, source_rows
+from .common import ignored_input_fields, project_table, record_attributes, source_rows
 
 
 class ModifyProjectLayer(ProjectAlgorithm):
@@ -40,6 +40,7 @@ class ModifyProjectLayer(ProjectAlgorithm):
         project_folder = self.project_folder(parameters, context)
         with open_project(project_folder) as project:
             table = project_table(project, self.table_name)
+            fields = set(table.data.columns)
             updated = 0
             ignored_fields = ignored_input_fields(self.table_name, self.id_field)
             for row in rows:
@@ -49,13 +50,16 @@ class ModifyProjectLayer(ProjectAlgorithm):
                 if identifier is None:
                     raise QgsProcessingException(self.tr(f"The input is missing {self.id_field}"))
                 try:
-                    record = table.get(int(identifier))
+                    key = int(identifier)
+                    if key not in table:
+                        raise ValueError("Record not found")
                 except (TypeError, ValueError) as error:
                     raise QgsProcessingException(self.tr(f"Could not find {self.id_field} {identifier}")) from error
-                copy_record_attributes(record, table, row, ignored_fields, skip_nulls=False)
+                values = record_attributes(fields, row, ignored_fields, skip_nulls=False)
                 if row["geometry"] is not None:
-                    record.geometry = row["geometry"]
-                record.save()
+                    values["geometry"] = row["geometry"]
+                if values:
+                    table.update(key, **values)
                 updated += 1
         feedback.pushInfo(self.tr(f"Updated {updated} {self.table_name}"))
         return {"UPDATED": updated}

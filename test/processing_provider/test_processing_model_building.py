@@ -58,19 +58,19 @@ def test_create_from_links_preserves_attributes_and_source_ids(source_layer_fact
     folder = tmp_path / "network"
     assert create_from_links(source_layer_factory, folder)["OUTPUT"] == str(folder)
     with borrow_project(folder) as project:
-        data = project.network.links.data
+        data = project.tables.links.data
         assert data.source_id.tolist() == [42, 43]
         assert data.custom_cost.tolist() == [12.5, 8.5]
-        assert project.network.count_nodes() == 3
-        assert project.network.nodes.data.node_id.min() >= 10000
+        assert project.tables.count_nodes() == 3
+        assert project.tables.nodes.data.node_id.min() >= 10000
 
 
 def test_create_from_links_can_skip_extra_fields(source_layer_factory, tmp_path):
     folder = tmp_path / "network"
     create_from_links(source_layer_factory, folder, COPY_FIELDS=False)
     with borrow_project(folder) as project:
-        assert "custom_cost" not in project.network.links.data
-        assert project.network.links.data.source_id.tolist() == [42, 43]
+        assert "custom_cost" not in project.tables.links.data
+        assert project.tables.links.data.source_id.tolist() == [42, 43]
 
 
 def test_create_from_links_rejects_existing_folder(source_layer_factory, tmp_path):
@@ -243,8 +243,8 @@ def test_create_from_links_adds_new_modes_and_keeps_standard_directional_fields(
         {"INPUT": layer, "DIRECTION": "direction", "MODES": "modes", "LINK_TYPE": "link_type", "OUTPUT": str(folder)},
     )
     with borrow_project(folder) as project:
-        assert "z" in project.network.modes.all_modes()
-        assert project.network.links.data.speed_ab.tolist() == [30.0]
+        assert "z" in project.tables.list_modes()
+        assert project.tables.links.data.speed_ab.tolist() == [30.0]
 
 
 def test_project_creation_restores_active_project(ae_with_project, source_layer_factory, tmp_path):

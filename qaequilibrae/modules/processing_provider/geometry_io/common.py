@@ -17,7 +17,7 @@ from qaequilibrae.modules.common_tools.vector_layer_helpers import (
 
 __all__ = [
     "add_dataframe_to_sink",
-    "copy_record_attributes",
+    "record_attributes",
     "fields_from_dataframe",
     "ignored_input_fields",
     "project_table",
@@ -27,7 +27,7 @@ __all__ = [
 
 def project_table(project, table_name):
     """Return the project table named by a geometry algorithm."""
-    return project.zoning if table_name == "zones" else getattr(project.network, table_name)
+    return getattr(project.tables, table_name)
 
 
 def ignored_input_fields(table_name: str, identifier_field: str | None = None, *, adding: bool = False) -> set[str]:
@@ -46,15 +46,13 @@ def ignored_input_fields(table_name: str, identifier_field: str | None = None, *
     return ignored
 
 
-def copy_record_attributes(record, table, row, ignored_fields, *, skip_nulls: bool) -> None:
-    """Copy supported input attributes to a project record."""
-    record_fields = getattr(record, "data_fields", None)
-    data_fields = set(record_fields() if record_fields is not None else table.fields.all_fields())
-    for field, value in row.items():
-        if field in ignored_fields or (skip_nulls and value is None):
-            continue
-        if field in data_fields:
-            setattr(record, field, value)
+def record_attributes(table_fields, row, ignored_fields, *, skip_nulls: bool) -> dict:
+    """Select attributes that the destination table can store."""
+    return {
+        field: value
+        for field, value in row.items()
+        if field in table_fields and field not in ignored_fields and (value is not None or not skip_nulls)
+    }
 
 
 def add_dataframe_to_sink(dataframe: pd.DataFrame, sink, fields: QgsFields, feedback) -> int:
