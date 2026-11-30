@@ -13,7 +13,7 @@ from qgis.core import (
 
 from qaequilibrae.modules.processing_provider.project import borrow_project
 from qaequilibrae.modules.processing_provider.project_algorithm import ProjectAlgorithm
-from qaequilibrae.modules.transit_procedures.transit_assignment_runner import run_transit_assignment
+from .transit_assignment_runner import run_transit_assignment
 
 
 class TransitAssignmentAlgorithm(ProjectAlgorithm):
@@ -158,7 +158,6 @@ class TransitAssignmentAlgorithm(ProjectAlgorithm):
             "save_graph": self.parameterAsBool(parameters, "SAVE_GRAPH", context),
             "mat_name": matrix_name,
             "matrix_name": matrix_name,
-            "mat_core": [matrix_core],
             "class_name": class_name,
             "result_name": result_name,
             "skim_fields": skim_fields,

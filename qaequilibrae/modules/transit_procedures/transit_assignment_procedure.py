@@ -1,7 +1,7 @@
 from qgis.PyQt.QtCore import pyqtSignal
 
 from aequilibrae.utils.interface.worker_thread import WorkerThread
-from qaequilibrae.modules.transit_procedures.transit_assignment_runner import run_transit_assignment
+from qaequilibrae.modules.processing_provider.transit_procedures.transit_assignment_runner import run_transit_assignment
 
 
 class TransitAssignProcedure(WorkerThread):
