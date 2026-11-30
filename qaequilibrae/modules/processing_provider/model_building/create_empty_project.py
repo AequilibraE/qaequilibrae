@@ -80,8 +80,8 @@ class CreateEmptyProject(ProcessingAlgorithm):
 
         try:
             with new_project(project_folder) as project:
-                modes = list(project.network.modes.all_modes())
-                link_types = list(project.network.link_types.all_types())
+                modes = project.tables.list_modes()
+                link_types = project.tables.link_types.data["link_type_id"].tolist()
         except Exception as e:
             raise QgsProcessingException(self.tr("Could not create project: ") + str(e)) from e
 

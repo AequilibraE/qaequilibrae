@@ -44,24 +44,16 @@ class AddMode(ProjectAlgorithm):
             raise QgsProcessingException(self.tr("The mode ID must be a single ASCII letter"))
         if not mode_name:
             raise QgsProcessingException(self.tr("The mode name cannot be empty"))
+        values = {
+            "mode_id": mode_id,
+            "mode_name": mode_name,
+            "description": self.parameterAsString(parameters, self.DESCRIPTION, context).strip() or None,
+        }
+        for parameter, field in ((self.PCE, "pce"), (self.VOT, "vot"), (self.PPV, "ppv")):
+            if parameters.get(parameter) not in (None, ""):
+                values[field] = self.parameterAsDouble(parameters, parameter, context)
         with borrow_project(project_folder) as project:
-            mode = project.network.modes.new(mode_id)
-            mode.mode_name = mode_name
-            mode.description = self.parameterAsString(parameters, self.DESCRIPTION, context).strip() or None
-            for parameter, field in ((self.PCE, "pce"), (self.VOT, "vot"), (self.PPV, "ppv")):
-                if parameters.get(parameter) not in (None, ""):
-                    setattr(mode, field, self.parameterAsDouble(parameters, parameter, context))
-            try:
-                project.network.modes.add(mode)  # add() also saves the optional fields.
-            except Exception:
-                try:
-                    project.network.modes.delete(mode_id)
-                except Exception:
-                    with project.db_connection as connection:
-                        connection.execute(
-                            "DELETE FROM modes WHERE mode_id = ? AND mode_name = ?", [mode_id, mode_name]
-                        )
-                raise
+            project.tables.modes.insert(**values)
         return {"MODE_ID": mode_id}
 
     def shortHelpString(self):
