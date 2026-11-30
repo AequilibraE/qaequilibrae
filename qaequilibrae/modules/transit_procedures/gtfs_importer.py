@@ -1,6 +1,5 @@
 from os.path import dirname, join
 
-from aequilibrae.transit import Transit
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QTableWidgetItem
 
@@ -10,8 +9,8 @@ from qaequilibrae.modules.common_tools import (
     connect_progress_widgets,
     project_has_transit,
 )
+from qaequilibrae.modules.processing_provider.transit_procedures.gtfs_import_runner import import_gtfs_feeds
 from qaequilibrae.modules.transit_procedures import GTFSFeed
-from qaequilibrae.modules.transit_procedures.gtfs_import_runner import import_gtfs_feeds
 
 
 class GTFSImporter(BaseDialog):
@@ -46,7 +45,7 @@ class GTFSImporter(BaseDialog):
         self.items = [self.config_box, self.progress_box]
 
     def add_gtfs_feed(self):
-        self._p = Transit(self.qgis_project.project)
+        self._p = self.qgis_project.project.scenario.create_transit_database()
         self.dlg2 = GTFSFeed(self.qgis_project, self._p)
         self.dlg2.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint)
         self.dlg2.show()
