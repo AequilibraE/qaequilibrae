@@ -1,5 +1,3 @@
-import importlib.util as iutil
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -36,13 +34,10 @@ class MatrixCalculator(ProcessingAlgorithm):
         )
 
     def processAlgorithm(self, parameters, context, feedback):
-        if iutil.find_spec("aequilibrae") is None:
-            sys.exit(self.tr("AequilibraE module not found"))
-
-        from aequilibrae.matrix import AequilibraeMatrix
+        from aequilibrae.matrix import from_dict, from_file
 
         if parameters["file_path"] is None:
-            raise QgsProcessingException(self.tr("Plase use a valid file name."))
+            raise QgsProcessingException(self.tr("Please use a valid file name."))
 
         feedback = QgsProcessingMultiStepFeedback(4, feedback)
         feedback.pushInfo(self.tr("Getting matrices from configuration file"))
@@ -59,13 +54,12 @@ class MatrixCalculator(ProcessingAlgorithm):
                     raise QgsProcessingException(
                         self.tr("Only OpenMatrix (*.omx) files are supported: {}").format(matrix_path)
                     )
-                input_matrix = AequilibraeMatrix()
-                input_matrix.load(matrix_path)
-                matrices[name] = input_matrix.get_matrix(values["matrix_core"])
-                if input_matrix.index is None:
-                    raise QgsProcessingException(self.tr("Could not load matrix indices"))
-                index = input_matrix.index.copy()
-                input_matrix.close()
+                core = values["matrix_core"]
+                input_matrix = from_file(matrix_path, subset=[core], sparse=False)
+                if index is not None and not np.array_equal(index, input_matrix.index):
+                    raise QgsProcessingException(self.tr("Input matrices must have the same zone IDs in the same order"))
+                index = input_matrix.index
+                matrices[name] = input_matrix[core]
 
         if index is None:
             raise QgsProcessingException(self.tr("The configuration contains no matrices"))
@@ -84,14 +78,8 @@ class MatrixCalculator(ProcessingAlgorithm):
                 self.tr("The expression returned {}, but the result must be a {}x{} matrix").format(got, *expected)
             )
 
-        output_matrix = AequilibraeMatrix()
-        output_matrix.create_empty(zones=len(index), matrix_names=[parameters["matrix_core"]])
-        if output_matrix.matrix is None or output_matrix.index is None:
-            raise QgsProcessingException(self.tr("Could not create the output matrix"))
-        output_matrix.matrix[parameters["matrix_core"]][:, :] = result[:, :]
-        output_matrix.index[:] = index[:]
-        output_matrix.export(Path(parameters["file_path"]))
-        output_matrix.close()
+        output_matrix = from_dict({parameters["matrix_core"]: result}, index=index)
+        output_matrix.save_as_omx(Path(parameters["file_path"]))
 
         return {"Output": "Finished"}
 

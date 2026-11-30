@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from aequilibrae import Project
-from aequilibrae.matrix import AequilibraeMatrix
+from aequilibrae.matrix import AequilibraeMatrix, from_file
 from qaequilibrae.modules.matrix_procedures.load_result_table import load_result_table
 from aequilibrae.examples import create_example
 from qgis.core import (
@@ -380,13 +380,10 @@ def test_matrix_calc(folder_path):
     _ = action.run(parameters, context, feedback)
 
     assert isfile(parameters["file_path"])
-    mat = AequilibraeMatrix()
-    mat.load(parameters["file_path"])
-
-    info = mat.__dict__
-    assert info["names"] == [parameters["matrix_core"]]
-    assert info["zones"] == 24
-    assert np.sum(mat.get_matrix(parameters["matrix_core"])) > 0
+    mat = from_file(parameters["file_path"])
+    assert list(mat) == [parameters["matrix_core"]]
+    assert mat[parameters["matrix_core"]].shape == (24, 24)
+    assert np.sum(mat[parameters["matrix_core"]]) > 0
 
 
 def test_matrix_calc_rejects_a_result_that_is_not_a_matrix(folder_path):
