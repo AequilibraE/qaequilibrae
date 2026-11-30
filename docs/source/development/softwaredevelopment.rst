@@ -23,21 +23,18 @@ the Python installation used by `QGIS <https://qgis.org/en/site/>`_ on Windows.
 We have not yet found an ideal source of recommendations for developing QAequilibraE, but a
 good initial take can be found in `this article <https://doi.org/10.1371/journal.pbio.1001745>`_.
 
-Please notice that QAequilibraE supports both QGIS 3.40+ (Qt5/PyQt5) and QGIS 4
-(Qt6/PyQt6), and its installation MUST WORK on the most recent long-term release (LTR)
-as well as on the most recent QGIS 4 release. In practice this means writing to the
-subset both bindings accept: fully-scoped enums (``Qt.AlignmentFlag.AlignCenter``, not
-``Qt.AlignCenter``), ``exec()`` rather than the removed ``exec_()``, imports routed
-through the ``qgis.PyQt`` shim rather than ``PyQt5`` directly, and never passing a bare
-int where an enum is expected, since PyQt6 refuses to coerce it.
+QAequilibraE requires QGIS 4 (Qt6/PyQt6) and AequilibraE 2.0. The test environment
+uses the PyPI release ``aequilibrae[create]==2.0.0rc2``. QAequilibraE does not
+open models in the AequilibraE 1.x format.
+
+Import Qt classes from ``qgis.PyQt``. Use fully scoped enums such as
+``Qt.AlignmentFlag.AlignCenter``. Do not use integers in place of enums.
 
 Developing QAequilibraE
 -----------------------
 
-We recommend using a dedicated virtual environment to develop QAequilibraE, using the
-version of Python that ships with the QGIS release as your target. When this section was
-updated (August/2026), both LTR 3.40 and QGIS 4.0.2 were coming with a default 3.12
-Python environment.
+Use a dedicated virtual environment for development. Use the same Python version
+as your QGIS 4 installation.
 
 We also assume you are using one of `PyCharm <https://www.jetbrains.com/pycharm>`_ or 
 `VSCode <https://code.visualstudio.com/>`_, which are good IDEs for Python. If you are using
@@ -51,8 +48,8 @@ Install Docker and Just. Then clone the repository. ::
     git clone https://github.com/AequilibraE/qaequilibrae.git
     cd qaequilibrae
 
-While Docker Desktop is running, run the following commands from the repository root. The default QGIS image is the long-term
-release (LTR).
+While Docker Desktop is running, run these commands from the repository root.
+The default image is ``latest``, which uses QGIS 4.
 
 .. code-block:: console
 
@@ -76,9 +73,6 @@ release (LTR).
     # Install the plugin into your local copy of QGIS
     just link
 
-To use the latest QGIS image, add ``latest`` after the command name. For example,
-run ``just test latest``. ``just`` always defaults to ``LTR``.
-
 If you get a failed to connect to the docker API error, ensure the docker is properly set up. Notably, if on WSL,
 ensure WSL integration in enabled in both general settings and resources settings.
 
@@ -90,11 +84,11 @@ Testing in desktop QGIS
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 To test the working tree in a local QGIS installation, run ``just link``. The command
-links the plugin source into the default QGIS 3 profile.
+links the plugin source into the default QGIS 4 profile.
 
-To select QGIS 4 or a non-default profile, give the QGIS major version and the profile name. ::
+To use a different QGIS 4 profile, give its name. ::
 
-    just link 4
+    just link 4 my-profile
 
 Restart QGIS after you run the command. You can also use the
 `Plugin Reloader <https://plugins.qgis.org/plugins/plugin_reloader/>`_ plugin to reload QAequilibraE.
@@ -128,9 +122,7 @@ First, let's create a virtual environment for AequilibraE.
     # Install AequilibraE in an editable version
     uv pip install -e .
 
-Open PowerShell as administrator. Note that QGIS 4 keeps its profiles under ``QGIS4``,
-while the 3.x line still uses ``QGIS3`` - substitute whichever matches the QGIS you are
-developing against.
+Open PowerShell as administrator. QGIS 4 stores its profiles under ``QGIS4``.
 
 .. code-block::
 
@@ -153,50 +145,11 @@ This approach for installing AequilibraE in QAequilibraE has a major disadvantag
 there is a change in AequilibraE, it is necessary to reinstall it, however this is the
 simplest configuration for this case.
 
-Developing QAequilibraE with AequilibraE's develop
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Testing the release dependency
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-There are two different scenarios: 1) you will develop updates in QAequilibraE based on
-AequilibraE's develop branch, or 2) you will test in QGIS (software) whether what you did in
-the development environment actually works.
-
-The first case is very simple: we install the develop branch in the qaequilibrae/packages
-folder and clean up the installation of redundant packages in QGIS. "But wouldn't it be 
-easier to just install AequilibraE directly in the virtual environment and call it a day?" 
-Yes, but this way, we wouldn't be developing and testing the plugin in the way it is actually
-used.
-
-.. code-block::
-
-    python -m uv pip install "git+https://github.com/AequilibraE/aequilibrae@develop" --target qaequilibrae/packages
-    python -c "from qaequilibrae.download_extra_packages_class import DownloadAll; DownloadAll().clean_packages('qaequilibrae/packages')" 
-
-For the second case, I'm assuming you will test the installation from the QAequilibraE ZIP file.
-If I'm not mistaken, these git installation operations are not permitted in QGIS, so an
-alternative is to install the AequilibraE binary, available as an artifact of the 
-`Build workflow <https://github.com/AequilibraE/aequilibrae/actions/workflows/build_wheels.yml>`_.
-Look for the one that corresponds to develop and matches your operating system.
-
-And how do we install this in QGIS? The alternative is to install QAequilibraE from a ZIP file and,
-initially, cancel the installation of additional packages. An error message reporting that
-QAequilibraE will not work is displayed, but we can ignore it for now. Go ahead and close QGIS as
-well. The next operations are performed in the OS4GEO shell.
-
-.. code-block::
-    
-    # Check the QGIS python version to be sure which wheel is going to be installed
-    python --version
-
-    # Navigate to where your wheels are stored
-    cd C:\Users\renat\Downloads\aequilibrae_wheels
-
-    # And install it at the 'packages' folder inside QAequilibraE, just like we did before.
-    python -m pip install aequilibrae-1.5.0-cp312-cp312-win_amd64.whl --target "C:\Users\renat\AppData\Roaming\QGIS\QGIS4\profiles\default\python\plugins\qaequilibrae\packages"
-
-Reopen QGIS. QAequilibraE will ask you again if you want to install the additional packages.
-This time answer yes and let QAequilibraE automatically remove the installation of duplicate
-packages. If your installation runs without errors, the plugin will be available for use
-containing the develop version of AequilibraE; otherwise, check the error message on the screen.
+For release tests, use the version pinned in ``qaequilibrae/constraints.txt``.
+Do not replace the PyPI wheel with a local build or a wheel from the development branch.
 
 Development Guidelines
 ----------------------
@@ -207,7 +160,7 @@ by the development team to update several portions of the code are still not up 
 We try as much as possible to use built-in QGIS tools to develop QAequilibraE. If you need
 a guide to develop, try the 
 `QGIS testing developer cookbook <https://docs.qgis.org/testing/pdf/en/QGIS-testing-PyQGISDeveloperCookbook-en.pdf>`_
-or the `QGIS Python API documentation <https://qgis.org/pyqgis/3.40/#>`_. These two are
+or the `QGIS Python API documentation <https://qgis.org/pyqgis/4.0/>`_. These two are
 going to be your development life jackets.
 
 Style
