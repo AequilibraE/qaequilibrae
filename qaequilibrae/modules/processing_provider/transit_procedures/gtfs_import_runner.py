@@ -6,17 +6,18 @@ from typing import Any
 from qaequilibrae.modules.common_tools import quote_identifier
 
 TRANSIT_TABLES_TO_CLEAR = (
-    "agencies",
-    "fare_attributes",
+    "links",
     "fare_rules",
+    "fare_attributes",
     "fare_zones",
     "pattern_mapping",
     "route_links",
+    "trips_schedule",
+    "trips",
     "routes",
     "stop_connectors",
     "stops",
-    "trips",
-    "trips_schedule",
+    "agencies",
 )
 
 
@@ -32,6 +33,9 @@ def import_gtfs_feeds(
         with project.transit_connection as connection:
             for table in TRANSIT_TABLES_TO_CLEAR:
                 connection.execute(f"DELETE FROM {quote_identifier(table)}")
+        with project.db_connection as connection:
+            connection.execute("DELETE FROM transit_graph_configs")
+        project.transit.graphs.clear()
 
     for feed in feeds:
         if signal_handler is not None:
