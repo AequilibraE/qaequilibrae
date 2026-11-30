@@ -17,8 +17,6 @@ sys.path.append(join(dirname(dirname(__file__)), "qaequilibrae", "packages"))
 from qaequilibrae.modules.common_tools import ReportDialog  # noqa: E402
 from qaequilibrae.qaequilibrae import AequilibraEMenu  # noqa: E402
 
-from .utilities import get_test_data_path  # noqa: E402
-
 
 @pytest.fixture
 def folder_path(tmp_path):
@@ -147,8 +145,8 @@ def example_project_templates(tmp_path_factory):
 
 
 @pytest.fixture
-def sioux_falls_project_path(folder_path):
-    copytree(get_test_data_path("SiouxFalls_project"), folder_path)
+def sioux_falls_project_path(folder_path, example_project_templates):
+    copytree(example_project_templates["sioux_falls"], folder_path)
     return folder_path
 
 
@@ -158,14 +156,17 @@ def ae_with_project(menu_factory, sioux_falls_project_path) -> AequilibraEMenu:
 
 
 @pytest.fixture
-def pt_project(menu_factory, folder_path) -> AequilibraEMenu:
-    copytree(get_test_data_path("coquimbo_project"), folder_path)
-    return menu_factory(folder_path)
+def pt_project(coquimbo_project) -> AequilibraEMenu:
+    return coquimbo_project
 
 
 @pytest.fixture
-def pt_no_feed(menu_factory, folder_path) -> AequilibraEMenu:
-    copytree(get_test_data_path("no_pt_feed"), folder_path)
+def pt_no_feed(menu_factory, folder_path, example_project_templates) -> AequilibraEMenu:
+    copytree(
+        example_project_templates["coquimbo"],
+        folder_path,
+        ignore=lambda _, names: {name for name in names if name.startswith("public_transport.sqlite")},
+    )
     return menu_factory(folder_path)
 
 
