@@ -1,3 +1,5 @@
+import yaml
+
 from qaequilibrae.modules.common_tools.parameters_dialog import ParameterDialog
 
 
@@ -6,7 +8,7 @@ def test_load_parameters_dialog(ae_with_project, qtbot):
 
     assert dialog.but_close.text() == "Cancel and close"
 
-    dialog.current_data = {"assignment": {"equilibrium": {"rgap": True}}}
+    dialog.text_box.setText("assignment: [")
     dialog.validate_data()
 
     messagebar = ae_with_project.iface.messageBar()
@@ -16,16 +18,15 @@ def test_load_parameters_dialog(ae_with_project, qtbot):
 
     dialog.load_default_data()
 
-    dialog.text_box.append(
-        """assignment:
-             equilibrium:
-                maximum_iterations: 123
-                rgap: 0.03"""
-    )
+    parameters = yaml.safe_load(dialog.text_box.text())
+    parameters["assignment"]["equilibrium"].update(maximum_iterations=123, rgap=0.03)
+    dialog.text_box.setText(yaml.safe_dump(parameters))
     dialog.save_new_parameters()
 
     assert dialog.current_data["assignment"]["equilibrium"]["maximum_iterations"] == 123
     assert dialog.current_data["assignment"]["equilibrium"]["rgap"] == 0.03
     assert dialog.but_close.text() == "Close"
+    assert yaml.safe_load(dialog.p.file.read_text()) == parameters
+    assert ae_with_project.project.parameters == parameters
 
     dialog.exit_procedure()
