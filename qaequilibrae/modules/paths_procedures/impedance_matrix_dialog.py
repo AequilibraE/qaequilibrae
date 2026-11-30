@@ -48,7 +48,7 @@ class ImpedanceMatrixDialog(BaseDialog):
                 self.cb_modes.addItem(f"{x[0]} ({x[1]})")
                 self.all_modes[f"{x[0]} ({x[1]})"] = x[1]
 
-        self.skimmeable_fields = self.project.network.skimmable_fields()
+        self.skimmeable_fields = self.project.tables.skimmable_fields()
         self.available_skims_table.setRowCount(len(self.skimmeable_fields))
         for i, q in enumerate(self.skimmeable_fields):
             self.cb_minimizing.addItem(q)
@@ -99,13 +99,8 @@ class ImpedanceMatrixDialog(BaseDialog):
         self.progress_label.setText("")
 
     def check_name_exists(self):
-        with self.project.db_connection as conn:
-            txt = self.line_matrix.text()
-            if not len(txt):
-                return False
-            if conn.execute("Select count(*) from matrices where name=?", [txt]).fetchone()[0]:
-                return False
-            return True
+        name = self.line_matrix.text().strip()
+        return bool(name) and not self.project.matrices.file_exists(f"{name}.omx")
 
     def run_thread(self):
         self.worker_thread.finished.connect(self.job_finished_from_thread)
