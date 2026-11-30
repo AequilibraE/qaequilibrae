@@ -4,8 +4,8 @@ from qaequilibrae.modules.transit_procedures.transit_navigator_dialog import Tra
 
 
 @pytest.fixture
-def dialog(pt_project):
-    dialog = TransitNavigatorDialog(pt_project)
+def dialog(coquimbo_project):
+    dialog = TransitNavigatorDialog(coquimbo_project)
     return dialog
 
 

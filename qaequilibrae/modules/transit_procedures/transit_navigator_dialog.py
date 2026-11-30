@@ -20,7 +20,6 @@ class TransitNavigatorDialog(BaseDialog):
 
     def _base_ui_setup(self):
         self.feed = None
-        self._p = self.project.network
         self.mapped_stops = False
         self.mapped_lines = False
         self.mapped_zones = False
