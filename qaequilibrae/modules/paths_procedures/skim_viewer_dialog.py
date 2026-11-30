@@ -4,13 +4,13 @@ from random import choice
 
 import numpy as np
 import pandas as pd
-from aequilibrae.paths import Graph
 from qgis.PyQt.QtGui import QColor
 from qgis.core import QgsLinePatternFillSymbolLayer, QgsProject
 from qgis.core import QgsStyle, QgsVectorLayerJoinInfo, QgsRuleBasedRenderer, QgsSymbol
 
 from qaequilibrae.modules.common_tools import BaseDialog
 from qaequilibrae.modules.common_tools import layer_from_dataframe, geodataframe_from_layer
+from qaequilibrae.modules.processing_provider.paths_procedures.network_skimming import skim_from_origin
 
 
 class SkimViewerDialog(BaseDialog):
@@ -20,7 +20,6 @@ class SkimViewerDialog(BaseDialog):
     def _base_ui_setup(self):
         self.all_modes = {}
         self.layer = self.iface.activeLayer()
-        self.graph = None
         self.idx = None
         self.error = None
 
@@ -49,8 +48,8 @@ class SkimViewerDialog(BaseDialog):
         default_style = QgsStyle().defaultStyle()
         self.cob_color.addItems(list(default_style.colorRampNames()))
 
-        self._nodes = self.project.network.nodes.data["node_id"].tolist()
-        self._zones = list(self.project.zoning.all_zones().keys())
+        self._nodes = self.project.tables.nodes.data["node_id"].tolist()
+        self._zones = self.project.tables.zones.data["zone_id"].tolist()
 
         # Randomly populate the start ID if we don't have a selected layer feature
         if not self.layer.selectedFeatures():
@@ -64,28 +63,16 @@ class SkimViewerDialog(BaseDialog):
         self.__prj_layers = [lyr.name() for lyr in QgsProject.instance().mapLayers().values()]
 
         with self.project.db_connection as conn:
-            centroids = pd.read_sql("select node_id from nodes where is_centroid=1", con=conn).node_id.to_numpy()
-            self.centroids = centroids if centroids.size != 0 else None
-
             res = conn.execute("""SELECT mode_name, mode_id FROM modes""")
             for x in res.fetchall():
                 self.cob_modes.addItem(f"{x[0]} ({x[1]})")
                 self.all_modes[f"{x[0]} ({x[1]})"] = x[1]
 
-        self.__no_skimming_fields = [
-            "link_id",
-            "a_node",
-            "b_node",
-            "direction",
-            "id",
-            "__supernet_id__",
-            "__compressed_id__",
-        ]
-
         self.but_plot.clicked.connect(self.run)
-        self.cob_minimizing.currentIndexChanged.connect(self.update_cost_field)
+        self.cob_minimizing.currentIndexChanged.connect(self.update_skim_field)
         self.cob_skim.currentIndexChanged.connect(self.update_skim_field)
-        self.block_paths.toggled.connect(self.update_block_flow)
+        self.cob_modes.currentIndexChanged.connect(self.update_skim_field)
+        self.block_paths.toggled.connect(self.update_skim_field)
 
         self.configure_skim_fields()
 
@@ -125,19 +112,14 @@ class SkimViewerDialog(BaseDialog):
         self.cob_minimizing.clear()
         self.cob_skim.clear()
 
+        fields = self.project.tables.skimmable_fields()
         if "links" in self.__prj_layers:
-            layer = self.qgis_project.layers["links"][0]
-
-            network = geodataframe_from_layer(layer)
-            network.columns = [x.lower() for x in network.columns]
-
-            self.graph = Graph()
-            self.graph.network = network
-            self.graph.prepare_graph(self.centroids)
-
-            self._skimmeable_fields = [x for x in self.graph.graph.columns if x not in self.__no_skimming_fields]
-        else:
-            self._skimmeable_fields = self.project.network.skimmable_fields()
+            links = self._visible_links()
+            extra = links.select_dtypes(include="number").columns.difference(
+                ["link_id", "a_node", "b_node", "direction", "id", "ogc_fid"]
+            )
+            fields = list(dict.fromkeys([*fields, *(field.removesuffix("_ab").removesuffix("_ba") for field in extra)]))
+        self._skimmeable_fields = fields
 
         for skim in self._skimmeable_fields:
             self.cob_minimizing.addItem(skim)
@@ -148,29 +130,25 @@ class SkimViewerDialog(BaseDialog):
         self.layer.selectionChanged.disconnect()
         self.close()
 
-    def configure_graph(self):
-        if not self.graph:
-            mode = self.all_modes[self.cob_modes.currentText()]
-            self.project.network.build_graphs(modes=[mode])
-            self.graph = self.project.network.graphs[mode]
-
-            # We prepare the graph to set all nodes as centroids
-            if self._lyr == "nodes":
-                self.graph.prepare_graph(self.graph.all_nodes)
-
-        self.graph.set_blocked_centroid_flows(self.block_paths.isChecked())
-
-        self.graph.set_graph(self.cob_minimizing.currentText())
-        self.graph.set_skimming(self.cob_skim.currentText())
-
-        self.indices = self.graph.all_nodes.astype(np.int32)
-        self.idx_position = dict(zip(self.indices, np.arange(len(self.indices))))
+    def _visible_links(self):
+        layer = self.qgis_project.layers["links"][0]
+        return geodataframe_from_layer(layer).rename(columns=str.lower)
 
     def compute_skims(self, start_node):
-        res = self.graph.compute_path(start_node, self.indices[-1])
-        self.data_to_show = res._skimming_array[:-1]
-
-        self.set_data()
+        try:
+            self.indices, values = skim_from_origin(
+                self.project,
+                self.all_modes[self.cob_modes.currentText()],
+                self.cob_minimizing.currentText(),
+                self.cob_skim.currentText(),
+                start_node,
+                block_centroid_flows=self.block_paths.isChecked(),
+                links=self._visible_links() if "links" in self.__prj_layers else None,
+            )
+        except (KeyError, ValueError) as error:
+            self.qgis_project.iface_error_message(str(error), self.tr("Input error"))
+            return
+        self.map_dt(values)
 
     def map_ranges(self, fld, layer, color_ramp_name):
         from qaequilibrae.modules.gis.color_ramp_shades import color_ramp_shades
@@ -318,10 +296,6 @@ class SkimViewerDialog(BaseDialog):
 
         self.iface.setActiveLayer(self.layer)
 
-    def set_data(self):
-        dt = self.data_to_show.reshape(self.graph.num_nodes)
-        self.map_dt(dt)
-
     def recompute_after_selection(self):
         selected_features = self.layer.selectedFeatures()
         # If the user clicks in the canvas area without selecting a feature,
@@ -333,18 +307,7 @@ class SkimViewerDialog(BaseDialog):
         self.compute_skims(self.idx)
 
     def update_skim_field(self):
-        if self.idx:
-            self.graph.set_skimming(self.cob_skim.currentText())
-            self.compute_skims(self.idx)
-
-    def update_cost_field(self):
-        if self.idx:
-            self.graph.set_graph(self.cob_minimizing.currentText())
-            self.compute_skims(self.idx)
-
-    def update_block_flow(self):
-        if self.idx:
-            self.graph.set_blocked_centroid_flows(self.block_paths.isChecked())
+        if self.idx is not None:
             self.compute_skims(self.idx)
 
     def _check_start_id(self):
@@ -374,8 +337,6 @@ class SkimViewerDialog(BaseDialog):
             self.idx = None
             self.error = None
             return
-
-        self.configure_graph()
 
         self.layer.selectionChanged.connect(self.recompute_after_selection)
 

@@ -8,12 +8,14 @@ from qaequilibrae.modules.paths_procedures.skim_viewer_dialog import SkimViewerD
 
 # TODO: ideally, we would test if all the views are correct.
 @pytest.mark.parametrize("layer", ["nodes", "zones"])
-def test_plot_without_joined_results(ae_with_project, qtbot, timeoutDetector, layer, qgis_iface):
-    lyr = ae_with_project.layers[layer][0]
+def test_plot_without_joined_results(sf_project, qtbot, timeoutDetector, layer, qgis_iface):
+    lyr = sf_project.layers[layer][0]
     QgsProject.instance().addMapLayer(lyr)
     qgis_iface.setActiveLayer(lyr)
 
-    dialog = SkimViewerDialog(ae_with_project)
+    dialog = SkimViewerDialog(sf_project)
+    qtbot.addWidget(dialog)
+    dialog.cob_modes.setCurrentText("car (c)")
 
     dialog.cob_minimizing.setCurrentText("distance")
     dialog.cob_skim.setCurrentText("distance")

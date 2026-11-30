@@ -1,3 +1,4 @@
+import numpy as np
 import openmatrix as omx
 import pytest
 from aequilibrae import Project
@@ -41,6 +42,19 @@ def _run(parameters):
     if not ok:
         raise QgsProcessingException(feedback.textLog())
     return outputs
+
+
+def test_single_origin_skim_matches_matrix_for_centroids(project_path):
+    with Project(project_path) as project:
+        output = operation.run_network_skimming(_parameters(project_path), project=project)
+        with project.matrices.get_matrix(f"{output[NetworkSkimming.OUTPUT_MATRIX_NAME]}.omx") as matrix:
+            index = matrix.index
+            nodes, values = operation.skim_from_origin(
+                project, "c", "distance", "distance", int(index[0]), block_centroid_flows=False
+            )
+            by_node = dict(zip(nodes, values, strict=True))
+            expected = matrix["distance"][0]
+            np.testing.assert_allclose([by_node[node] for node in index], expected)
 
 
 def test_network_skimming_runs_from_processing_parameters(project_path):

@@ -47,6 +47,22 @@ def run_network_skimming(
     return algorithm.processAlgorithm(parameters, QgsProcessingContext(), feedback or QgsProcessingFeedback())
 
 
+def skim_from_origin(project, mode, cost_field, skim_field, origin, *, block_centroid_flows, links=None):
+    """Return destination node IDs and one skim value per node without keeping a graph."""
+    if links is None:
+        network = project.road.build_network(modes=[mode])
+    else:
+        from aequilibrae.routing import Network
+
+        nodes = project.tables.nodes.data
+        centroids = nodes.loc[nodes.is_centroid == 1, "node_id"].to_numpy()
+        network = Network(links, modes=[mode], centroids=centroids if centroids.size else None)
+
+    graph = network.build_graph(mode, cost_field, skimming=[skim_field], block_centroid_flows=block_centroid_flows)
+    path = graph.compute_path(origin, origin, early_exit=False)
+    return path.node_ids, path.skims.matrices[skim_field][0]
+
+
 def _run_skimming(
     project_folder: Any,
     configuration: SkimmingConfiguration,
