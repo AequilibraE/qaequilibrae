@@ -1,77 +1,81 @@
-from qgis.PyQt.QtCore import pyqtSignal
-from aequilibrae.paths import NetworkSkimming
+import numpy as np
 from aequilibrae.utils.interface.worker_thread import WorkerThread
+from qgis.PyQt.QtCore import pyqtSignal
 
 
 class TSPProcedure(WorkerThread):
     signal = pyqtSignal(object)
 
-    def __init__(self, parentThread, graph, depot, vehicles):
-        WorkerThread.__init__(self, parentThread)
-        self.graph = graph
+    def __init__(self, parentThread, network, depot, *, mode, cost, centroids=None, block_centroid_flows=False):
+        super().__init__(parentThread)
+        self.network = network
         self.depot = depot
-        self.vehicles = vehicles
+        self.mode = mode
+        self.cost = cost
+        self.centroids = centroids
+        self.block_centroid_flows = block_centroid_flows
         self.error = None
-        self.mult = 100
         self.report = []
         self.node_sequence = []
+        self.link_ids = []
 
     def doWork(self):
-        from ortools.constraint_solver import pywrapcp
-        from ortools.constraint_solver import routing_enums_pb2
-
-        ns = NetworkSkimming(self.graph)
-        ns.execute()
-
-        skm = ns.results.skims
-        mat = (skm.get_matrix(skm.names[0]) * self.mult).astype(int)
-        self.depot = list(skm.index).index(self.depot)
-        # Create the routing index manager.
-        manager = pywrapcp.RoutingIndexManager(mat.shape[0], self.vehicles, self.depot)
-
-        # Create Routing Model.
-        routing = pywrapcp.RoutingModel(manager)
-
-        def distance_callback(from_index, to_index):
-            """Returns the distance between the two nodes."""
-            # Convert from routing variable Index to distance matrix NodeIndex.
-            from_node = manager.IndexToNode(from_index)
-            to_node = manager.IndexToNode(to_index)
-
-            return mat[from_node, to_node]
-
-        transit_callback_index = routing.RegisterTransitCallback(distance_callback)
-
-        # Define cost of each arc.
-        routing.SetArcCostEvaluatorOfAllVehicles(transit_callback_index)
-
-        # Setting first solution heuristic.
-        search_parameters = pywrapcp.DefaultRoutingSearchParameters()
-        search_parameters.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
-
-        # Solve the problem.
-        solution = routing.SolveWithParameters(search_parameters)
-
-        # Print solution on console.
-        if not solution:
-            self.error = "Solution not found"
+        try:
+            self._solve()
+        except Exception as error:
+            self.error = str(error)
             self.report.append(self.error)
-        else:
-            self.report.append("Objective function value: {}".format(solution.ObjectiveValue() / self.mult))
-            index = routing.Start(0)
-            plan_output = "Route:\n"
-            route_distance = 0
+        finally:
+            self.signal.emit(["finished"])
 
-            while not routing.IsEnd(index):
-                p = skm.index[manager.IndexToNode(index)]
-                self.node_sequence.append(p)
-                plan_output += f" {p} ->"
-                previous_index = index
-                index = solution.Value(routing.NextVar(index))
-                route_distance += routing.GetArcCostForVehicle(previous_index, index, 0)
+    def _solve(self):
+        from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
-            p = skm.index[manager.IndexToNode(index)]
-            self.node_sequence.append(p)
-            plan_output += f" {p}\n"
-            self.report.append(plan_output)
-        self.signal.emit(["finished"])
+        graph = self.network.build_graph(
+            self.mode,
+            self.cost,
+            centroids=self.centroids,
+            skimming=[self.cost],
+            block_centroid_flows=self.block_centroid_flows,
+        )
+        skims = graph.compute_skims().results.skims
+        multiplier = 100
+        costs = skims[self.cost] * multiplier
+        reachable = np.isfinite(costs) & (costs < 2**63)
+        mat = np.where(reachable, costs, 0).astype(np.int64)
+        depot = list(skims.index).index(self.depot)
+        manager = pywrapcp.RoutingIndexManager(len(mat), 1, depot)
+        routing = pywrapcp.RoutingModel(manager)
+        solver = routing.solver()
+        for source in range(routing.Size()):
+            for target in range(manager.GetNumberOfIndices()):
+                if not reachable[manager.IndexToNode(source), manager.IndexToNode(target)]:
+                    solver.Add(routing.NextVar(source) != target)
+
+        def distance_callback(source, target):
+            return int(mat[manager.IndexToNode(source), manager.IndexToNode(target)])
+
+        routing.SetArcCostEvaluatorOfAllVehicles(routing.RegisterTransitCallback(distance_callback))
+        params = pywrapcp.DefaultRoutingSearchParameters()
+        params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+        solution = routing.SolveWithParameters(params)
+        if solution is None:
+            raise ValueError("Solution not found")
+
+        index = routing.Start(0)
+        nodes = [self.depot]
+        while not routing.IsEnd(index):
+            index = solution.Value(routing.NextVar(index))
+            nodes.append(int(skims.index[manager.IndexToNode(index)]))
+
+        link_ids = []
+        for origin, destination in zip(nodes[:-1], nodes[1:], strict=True):
+            links = graph.compute_path(origin, destination).get_network_links()
+            if links is None:
+                raise ValueError(f"No path from {origin} to {destination}")
+            link_ids.extend(map(int, links[0]))
+
+        self.node_sequence = nodes
+        self.link_ids = link_ids
+        self.report.append(f"Objective function value: {solution.ObjectiveValue() / multiplier}")
+        self.report.append("Route:\n" + " -> ".join(map(str, nodes)))

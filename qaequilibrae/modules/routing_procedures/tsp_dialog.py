@@ -2,8 +2,6 @@ from os.path import dirname, join
 
 import numpy as np
 import qgis
-from aequilibrae.paths import path_computation
-from aequilibrae.paths.results import PathResults
 from qgis.PyQt.QtCore import QMetaType
 from qgis.core import QgsVectorLayer, QgsField, QgsProject, QgsMarkerSymbol
 
@@ -25,7 +23,6 @@ class TSPDialog(BaseDialog):
         self.all_modes = {}
         self.worker_thread: TSPProcedure = None
         self.but_run.clicked.connect(self.run)
-        self.res = PathResults()
 
         self.rdo_selected.clicked.connect(self.populate_node_source)
         self.rdo_centroids.clicked.connect(self.populate_node_source)
@@ -52,7 +49,7 @@ class TSPDialog(BaseDialog):
                 self.cob_mode.addItem(f"{x[0]} ({x[1]})")
                 self.all_modes[f"{x[0]} ({x[1]})"] = x[1]
 
-        for f in self.project.network.skimmable_fields():
+        for f in self.project.tables.skimmable_fields():
             self.cob_minimize.addItem(f)
 
     def selected_nodes(self) -> list:
@@ -63,9 +60,7 @@ class TSPDialog(BaseDialog):
     def run(self):
         md = self.all_modes[self.cob_mode.currentText()]
 
-        self.project.network.build_graphs(modes=[md])
-        self.graph = self.project.network.graphs[md]
-
+        centroids = None
         if self.rdo_selected.isChecked():
             centroids = self.selected_nodes()
             if self.close_window:
@@ -74,20 +69,29 @@ class TSPDialog(BaseDialog):
             if len(centroids) < 3:
                 self.qgis_project.iface_error_message(self.tr("You need at least three nodes to route."))
                 return
-            centroids = np.array(centroids).astype(np.int64)
-            self.graph.prepare_graph(centroids=centroids)
-        else:
-            if self.project.network.count_centroids() < 3:
-                self.qgis_project.iface_error_message(self.tr("You need at least three centroids to route."))
-                return
+            centroids = np.asarray(centroids, dtype=np.int64)
+        elif self.project.tables.count_centroids() < 3:
+            self.qgis_project.iface_error_message(self.tr("You need at least three centroids to route."))
+            return
 
-        self.graph.set_graph(self.cob_minimize.currentText())  # let's say we want to minimize time
-        self.graph.set_blocked_centroid_flows(self.chb_block.isChecked())
-        self.graph.set_skimming([self.cob_minimize.currentText()])  # And will skim time and distance
-        depot = int(self.cob_start.currentText())
-        vehicles = 1
-        self.res.prepare(self.graph)
-        self.worker_thread = TSPProcedure(qgis.utils.iface.mainWindow(), self.graph, depot, vehicles)
+        if not self.cob_start.currentText():
+            self.qgis_project.iface_error_message(self.tr("Select a start node."))
+            return
+        cost = self.cob_minimize.currentText()
+        try:
+            network = self.project.road.build_network(fields=[cost], modes=[md])
+        except (KeyError, ValueError) as error:
+            self.qgis_project.iface_error_message(str(error))
+            return
+        self.worker_thread = TSPProcedure(
+            self,
+            network,
+            int(self.cob_start.currentText()),
+            mode=md,
+            cost=cost,
+            centroids=centroids,
+            block_centroid_flows=self.chb_block.isChecked(),
+        )
         self.run_thread()
 
     def run_thread(self):
@@ -96,15 +100,12 @@ class TSPDialog(BaseDialog):
         self.exec()
 
     def signal_handler(self):
-        ns = self.worker_thread.node_sequence
-        if len(ns) < 2:
+        if self.worker_thread.error:
+            self.qgis_project.iface_error_message(self.worker_thread.error)
+            self.done(0)
             return
 
-        all_links = []
-        for i in range(1, len(ns)):
-            self.res.reset()
-            path_computation(ns[i - 1], ns[i], self.graph, self.res)
-            all_links.extend(list(self.res.path))
+        all_links = self.worker_thread.link_ids
 
         if self.rdo_new_layer.isChecked():
             self.create_path_with_scratch_layer(all_links)
