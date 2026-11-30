@@ -1,6 +1,5 @@
 import logging
 
-import numpy as np
 import pandas as pd
 import pytest
 from aequilibrae.parameters import Parameters
@@ -9,7 +8,6 @@ from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QApplication, QMessageBox
 
 from qaequilibrae.modules.project_procedures.run_module_dialog import LogBridge, RunModuleDialog, has_content
-from .utilities import create_matrix
 
 functions = {0: "matrix_summary", 1: "graph_summary", 2: "results_summary", 3: "example_function_with_kwargs"}
 
@@ -44,20 +42,9 @@ def add_run_function(project, name, source, parameters=None):
     with open(folder / "run" / "__init__.py", "w") as file:
         file.writelines(lines)
 
-    p = Parameters()
+    p = Parameters(folder)
     p.parameters["run"][name] = parameters
     p.write_back()
-
-
-def create_dialog_with_matrix(project):
-    pth = project.project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), pth)
-
-    matrices = project.project.matrices
-    matrices.update_database()
-    matrices.reload()
-
-    return RunModuleDialog(project)
 
 
 @pytest.mark.parametrize(
@@ -137,7 +124,7 @@ def test_failing_procedure_reports_the_error(coquimbo_project, qtbot):
     add_run_function(
         coquimbo_project,
         "always_fails",
-        "def always_fails():\n\traise RuntimeError('procedure blew up')\n",
+        "def always_fails(project):\n\traise RuntimeError('procedure blew up')\n",
     )
 
     dialog = RunModuleDialog(coquimbo_project)
@@ -173,42 +160,15 @@ def test_log_handler_accepts_records_without_indent(coquimbo_project):
 
 
 def test_new_function(coquimbo_project, qtbot):
-    func_string = """from aequilibrae.context import get_active_project\n
-def create_delaunay(source: str, name: str, computational_view: str, result_name: str, overwrite: bool=False):\n
-\tfrom aequilibrae.utils.create_delaunay_network import DelaunayAnalysis\n
-\tproject = get_active_project()\n
-\tmatrix = project.matrices\n
-\tmat = matrix.get_matrix(name)\n
-\tmat.computational_view(computational_view)\n
-\tda = DelaunayAnalysis(project)\n
-\tda.create_network(source, overwrite)\n
-\tda.assign_matrix(mat, result_name)\n
+    source = """def add_mode(project, mode_id):
+    project.tables.modes.insert(mode_id=mode_id, mode_name="Test mode")
 """
-
-    add_run_function(
-        coquimbo_project,
-        "create_delaunay",
-        func_string,
-        parameters={
-            "source": "zones",
-            "name": "demand_omx",
-            "computational_view": "demand",
-            "result_name": "delaunay_test",
-        },
-    )
-
-    dialog = create_dialog_with_matrix(coquimbo_project)
-
-    assert len(dialog.items) > 1
-
-    select_function(dialog, "create_delaunay")
-
+    add_run_function(coquimbo_project, "add_mode", source, parameters={"mode_id": "z"})
+    dialog = RunModuleDialog(coquimbo_project)
+    select_function(dialog, "add_mode")
     run_procedure(dialog, qtbot)
 
-    with coquimbo_project.project.results_connection as conn:
-        results = pd.read_sql("SELECT * FROM delaunay_test", conn).set_index("link_id")
-
-    assert results.shape != (0, 0)
+    assert "z" in coquimbo_project.project.tables.list_modes()
 
 
 def test_install_external_libraries(coquimbo_project, qtbot):
@@ -219,10 +179,7 @@ def test_install_external_libraries(coquimbo_project, qtbot):
 
     with open(folder / "run" / "seaborn_plot.py", "w") as file:
         file.write("import seaborn as sns\n")
-        file.write("from aequilibrae.context import get_active_project\n")
-        file.write("def seaborn_plot():\n")
-        file.write("\tproject = get_active_project()\n")
-        file.write("\tpath = project.project_base_path\n")
+        file.write("def seaborn_plot(project):\n")
         file.write("\tsns.set_theme(style='ticks')")
 
     with open(folder / "run" / "__init__.py", "r") as file:
@@ -233,7 +190,7 @@ def test_install_external_libraries(coquimbo_project, qtbot):
     with open(folder / "run" / "__init__.py", "w") as file:
         file.writelines(lines)
 
-    p = Parameters()
+    p = Parameters(folder)
     p.parameters["run"]["seaborn_plot"] = None
     p.write_back()
 

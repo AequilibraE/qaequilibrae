@@ -318,8 +318,6 @@ class RunModuleDialog(BaseDialog):
             self.qgis_project.iface_error_message(self.tr("Please check the Parameters file"))
             return
 
-        func = self.project.run[func_name]
-
         self.but_run.setEnabled(False)
 
         self.qgis_project.block_change_scenario()
@@ -343,14 +341,16 @@ class RunModuleDialog(BaseDialog):
         outcome = {}
         self.task = QgsTask.fromFunction(
             self.tr("Running {}").format(func_name),
-            self._worker(func, outcome),
+            self._worker(func_name, outcome),
             on_finished=self._on_finished(func_name, outcome),
         )
         QgsApplication.taskManager().addTask(self.task)
 
-    def _worker(self, func, outcome):
+    def _worker(self, func_name, outcome):
         """Build the background callable without touching dialog state there."""
         bridge = self.bridge
+        root_path = self.project.root_scenario.base_path
+        scenario_name = self.project.scenario.name
         running_msg = self.tr("Model running, please wait...")
         done_msg = self.tr("Model run finished!")
 
@@ -358,6 +358,10 @@ class RunModuleDialog(BaseDialog):
         def worker(task):
             import traceback
 
+            from aequilibrae.context import activate_project, get_active_project
+            from qaequilibrae.modules.processing_provider.project import open_project
+
+            active = get_active_project(must_exist=False)
             silence_dynamic_convergence_graph()
 
             # Log records reach the dialog by way of the scenario's log file; only
@@ -368,7 +372,10 @@ class RunModuleDialog(BaseDialog):
 
             try:
                 QgsMessageLog.logMessage(running_msg, MESSAGE_TAG, Qgis.MessageLevel.Info)
-                outcome["result"] = func()
+                with open_project(root_path) as project:
+                    if scenario_name != "root":
+                        project.use_scenario(scenario_name)
+                    outcome["result"] = project.run[func_name]()
                 QgsMessageLog.logMessage(done_msg, MESSAGE_TAG, Qgis.MessageLevel.Info)
 
             except Exception:
@@ -376,6 +383,7 @@ class RunModuleDialog(BaseDialog):
                 raise
 
             finally:
+                activate_project(active)
                 sys.stdout, sys.stderr = stdout, stderr
                 relay.drain()
 
