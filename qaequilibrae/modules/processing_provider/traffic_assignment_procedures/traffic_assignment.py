@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from string import ascii_letters
 
 from qgis.core import (
     Qgis,
@@ -77,16 +78,15 @@ def _build_assignment(project, configuration, feedback):
 
     settings = configuration["assignment"]
     selection = configuration.get("select_links", {})
+    class_options = [next(iter(item.items())) for item in configuration["traffic_classes"]]
+    network, class_modes = _assignment_network(project, class_options)
     classes = []
     class_names = set()
     result_fields = set()
-    for class_option in configuration["traffic_classes"]:
-        name, options = next(iter(class_option.items()))
+    for name, options in class_options:
         if name.lower() in class_names:
             raise TrafficAssignmentError(f"Traffic class name is repeated: {name}")
         class_names.add(name.lower())
-        if options.get("excluded_links"):
-            raise TrafficAssignmentError("Per-class link exclusions are not supported in rc2; edit the network modes")
 
         filename = options["matrix_name"]
         if Path(filename).name != filename or "\\" in filename:
@@ -111,7 +111,7 @@ def _build_assignment(project, configuration, feedback):
         classes.append(
             TrafficClass(
                 name=name,
-                mode=options["network_mode"],
+                mode=class_modes[name],
                 cost=settings["time_field"],
                 demand=from_dict(demand, index=matrix.index),
                 pce=options["pce"],
@@ -124,7 +124,6 @@ def _build_assignment(project, configuration, feedback):
             )
         )
 
-    network = project.road.build_network(modes=list(dict.fromkeys(cls.mode for cls in classes)))
     return TrafficAssignment(
         network=network,
         classes=classes,
@@ -135,6 +134,66 @@ def _build_assignment(project, configuration, feedback):
         name_mapping=settings["vdf_parameters"],
         project=project,
     )
+
+
+def _assignment_network(project, class_options):
+    """Encode class exclusions as temporary modes on the shared assignment network."""
+    import pandas as pd
+    from aequilibrae.routing import Network
+
+    class_modes = {name: options["network_mode"] for name, options in class_options}
+    network = project.road.build_network(modes=list(dict.fromkeys(class_modes.values())))
+    if not any(options.get("excluded_links") for _, options in class_options):
+        return network, class_modes
+
+    links = network.links.copy()
+    turns = network.turn_restrictions
+    turn_frames = [] if turns is None else [turns]
+    used = set("".join(links["modes"].fillna(""))) | set(class_modes.values())
+    if turns is not None and "modes" in turns:
+        used.update("".join(turns["modes"].fillna("")))
+    available = iter(code for code in ascii_letters if code not in used)
+    aliases = {}
+    for name, options in class_options:
+        excluded = frozenset(options.get("excluded_links", ()))
+        if not excluded:
+            continue
+        mode = options["network_mode"]
+        key = (mode, excluded)
+        if key not in aliases:
+            alias = next(available, None)
+            if alias is None:
+                raise TrafficAssignmentError("Too many distinct sets of class link exclusions")
+            keep = network.mode_mask(mode) & ~links.link_id.isin(excluded).to_numpy()
+            if not keep.any():
+                raise TrafficAssignmentError(f"Link exclusions leave no links for class '{name}'")
+            links.loc[keep, "modes"] += alias
+            aliases[key] = alias
+            if turns is not None and not turns.empty and "modes" in turns:
+                selected = turns.loc[turns.modes.str.contains(mode, regex=False, na=False)].copy()
+                retained = links.loc[keep]
+                edges = pd.MultiIndex.from_frame(
+                    pd.concat(
+                        [
+                            retained.loc[retained.direction >= 0, ["a_node", "b_node"]],
+                            retained.loc[retained.direction <= 0, ["b_node", "a_node"]].set_axis(
+                                ["a_node", "b_node"], axis=1
+                            ),
+                        ]
+                    )
+                )
+                for leg in (["from_node", "via_node"], ["via_node", "to_node"]):
+                    selected = selected.loc[pd.MultiIndex.from_frame(selected[leg]).isin(edges)]
+                turn_frames.append(selected.assign(modes=alias))
+        class_modes[name] = aliases[key]
+
+    return Network(
+        links,
+        centroids=network.centroids,
+        lonlat=network.lonlat,
+        allow_uturns=network.allow_uturns,
+        turn_restrictions=pd.concat(turn_frames, ignore_index=True) if turn_frames else None,
+    ), class_modes
 
 
 def _save_outputs(assignment, configuration):
@@ -422,7 +481,7 @@ class RunTrafficAssignment(ProjectAlgorithm):
         return self.tr(
             "Assigns demand for one or more traffic classes and saves link flows in the project's "
             "results_database.sqlite file. Each class specifies a demand matrix, cores and network mode. "
-            "With AequilibraE 2.0.0rc2, edit the network modes to exclude links from assignment.\n\n"
+            "Link exclusions apply to the named class without changing the project network.\n\n"
             "Select-link queries specify a name, link IDs, and AB, BA, or both directions. Reuse a "
             "name to combine directions. Skims are saved as <result_name>_<class_name>.omx with "
             "final and blended cores unless you choose one with field:final or field:blended. "

@@ -69,8 +69,7 @@ class TrafficAssignmentDialog(BaseDialog):
         self.select_links = {}
         self.__current_links = []
         self.__project_links = set(self.project.tables.links.data.link_id)
-        self.chb_chosen_links.setEnabled(False)
-        self.chb_chosen_links.setToolTip(self.tr("Edit the network modes to exclude links from assignment."))
+        self.class_excluded_links = {}
         self._from_yaml = False
 
         # Signals for the project tab
@@ -175,9 +174,6 @@ class TrafficAssignmentDialog(BaseDialog):
             with open(file_path, "r") as f:
                 params = yaml.safe_load(f)
 
-            if any(settings.get("excluded_links") for item in params["traffic_classes"] for settings in item.values()):
-                self.qgis_project.iface_error_message(self.chb_chosen_links.toolTip(), self.tr("Input error"))
-                return
             self._from_yaml = True
 
             # Populate Traffic Classes tab
@@ -203,6 +199,7 @@ class TrafficAssignmentDialog(BaseDialog):
                         self.__select_option(self.cob_fixed_cost, value["fixed_cost"], "fixed cost field")
                         self.vot_setter.setValue(value["vot"])
                     self._create_traffic_class(value["network_mode"])
+                    self.class_excluded_links[key] = value.get("excluded_links", [])
 
                     # Populate Skimming tab, through the same redraw the buttons go through
                     if "skims" in value:
@@ -276,6 +273,8 @@ class TrafficAssignmentDialog(BaseDialog):
                 if len(cores) > 1:
                     dc["matrix_cores"] = cores
                 dc["network_mode"] = info.mode
+                if excluded := self.class_excluded_links.get(tc):
+                    dc["excluded_links"] = excluded
                 dc["pce"] = info.pce
                 # Taken from the class rather than from the checkbox, which only reflects the class
                 # currently being edited: keying off it would write the fixed cost for classes that
@@ -498,6 +497,10 @@ class TrafficAssignmentDialog(BaseDialog):
         self.traffic_classes[class_name] = ClassSettings(
             mat_name, mode_id, pce, self.chb_check_centroids.isChecked(), fixed_cost, vot
         )
+
+        if not self._from_yaml and self.chb_chosen_links.isChecked():
+            links = self.qgis_project.layers["links"][0]
+            self.class_excluded_links[class_name] = [feature["link_id"] for feature in links.selectedFeatures()]
 
         num_classes = len([x for x in self.traffic_classes.values() if x is not None])
 
@@ -781,6 +784,12 @@ class TrafficAssignmentDialog(BaseDialog):
         return {
             algorithm.PROJECT_FOLDER: str(self.project.project_base_path),
             algorithm.TRAFFIC_CLASSES: classes,
+            algorithm.EXCLUDED_LINKS: [
+                value
+                for name, links in self.class_excluded_links.items()
+                if name in self.traffic_classes and links
+                for value in (name, ",".join(map(str, links)))
+            ],
             algorithm.SELECT_LINKS: selections,
             algorithm.SELECT_LINK_NAME: self.sl_mat_name.text(),
             algorithm.SAVE_SELECT_LINK_MATRICES: self.chb_save_matrix.isChecked(),

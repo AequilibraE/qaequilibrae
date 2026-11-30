@@ -296,12 +296,22 @@ def test_generated_result_field_collisions_are_rejected(sf_project):
         operation.run_traffic_assignment(parameters, project=sf_project.project)
 
 
-def test_unsupported_class_exclusions_are_not_silently_ignored(sf_project):
+def test_link_exclusion_applies_only_to_the_named_class(sf_project):
     project = sf_project.project
     parameters = _parameters(project)
+    other_class = parameters[RunTrafficAssignment.TRAFFIC_CLASSES].copy()
+    other_class[0] = "other_car"
+    parameters[RunTrafficAssignment.TRAFFIC_CLASSES].extend(other_class)
     parameters[RunTrafficAssignment.EXCLUDED_LINKS] = ["car", "1"]
-    with pytest.raises(QgsProcessingException, match="Per-class link exclusions are not supported"):
-        operation.run_traffic_assignment(parameters, project=project)
+    parameters[RunTrafficAssignment.ALGORITHM] = "all-or-nothing"
+    original_modes = project.tables.links.get(1).modes
+
+    operation.run_traffic_assignment(parameters, project=project)
+
+    result = project.results.get_results("processing_assignment").set_index("link_id")
+    assert result.at[1, "car_tot"] == 0
+    assert result.at[1, "other_car_tot"] > 0
+    assert project.tables.links.get(1).modes == original_modes
 
 
 def test_select_link_rows_keep_mixed_directions():
