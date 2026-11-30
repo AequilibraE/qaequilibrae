@@ -57,7 +57,9 @@ class MatrixCalculator(ProcessingAlgorithm):
                 core = values["matrix_core"]
                 input_matrix = from_file(matrix_path, subset=[core], sparse=False)
                 if index is not None and not np.array_equal(index, input_matrix.index):
-                    raise QgsProcessingException(self.tr("Input matrices must have the same zone IDs in the same order"))
+                    raise QgsProcessingException(
+                        self.tr("Input matrices must have the same zone IDs in the same order")
+                    )
                 index = input_matrix.index
                 matrices[name] = input_matrix[core]
 

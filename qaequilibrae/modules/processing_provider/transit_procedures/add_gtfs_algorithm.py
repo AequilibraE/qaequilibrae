@@ -148,7 +148,9 @@ class AddGTFSFeedAlgorithm(ProjectAlgorithm):
                         raise QgsProcessingException(
                             self.tr("Each capacity entry must contain a non-negative [seated, total] pair.")
                         )
-                    feed.set_capacities({int(key) if key.isdecimal() else key: value for key, value in capacities.items()})
+                    feed.set_capacities(
+                        {int(key) if key.isdecimal() else key: value for key, value in capacities.items()}
+                    )
                 feed.gtfs_data.agency.description = description
                 feed.gtfs_data.agency.agency = agency
                 if self.parameterAsBool(parameters, self.ALLOW_MAP_MATCH, context):

@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from aequilibrae import Project
-from aequilibrae.matrix import AequilibraeMatrix, from_file
+from aequilibrae.matrix import AequilibraeMatrix, from_dict, from_file
 from qaequilibrae.modules.matrix_procedures.load_result_table import load_result_table
 from aequilibrae.examples import create_example
 from qgis.core import (
@@ -121,15 +121,11 @@ def test_trip_end_parameters(algorithm_type):
 
 @pytest.mark.parametrize("source", ["project", "file"])
 def test_processing_matrix_loads_only_the_requested_core(tmp_path, source):
-    from aequilibrae.matrix import AequilibraeMatrix, from_dict
-
     matrix = from_dict({"core": np.ones((2, 2)), "other": np.zeros((2, 2))}, index=[1, 2])
     with Project.create(tmp_path / "model") as project:
         path = project.matrices.folder / "matrix.omx"
         matrix.save_as_omx(path)
-        context = (
-            load_matrix_core(project, "matrix.omx", "core") if source == "project" else open_matrix(path, "core")
-        )
+        context = load_matrix_core(project, "matrix.omx", "core") if source == "project" else open_matrix(path, "core")
         with context as loaded:
             assert isinstance(loaded, AequilibraeMatrix)
             assert list(loaded) == ["core"]
