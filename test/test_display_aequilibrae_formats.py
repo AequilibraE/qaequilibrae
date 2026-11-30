@@ -22,7 +22,7 @@ def test_display_data_no_path(ae, mocker):
 
 
 @pytest.mark.parametrize("path", ["demand.omx", "SiouxFalls.omx"])
-def test_display_data_with_project(tmpdir, ae_with_project, mocker, path):
+def test_display_data_with_project(tmpdir, sf_project, mocker, path):
     file_path = get_test_data_path("SiouxFalls_project", "matrices", path)
     name, extension = path.split(".")
     file_func = "qaequilibrae.modules.matrix_procedures.display_aequilibrae_formats_dialog.DisplayAequilibraEFormatsDialog.get_file_name"
@@ -33,11 +33,11 @@ def test_display_data_with_project(tmpdir, ae_with_project, mocker, path):
     out_func = "qaequilibrae.modules.matrix_procedures.display_aequilibrae_formats_dialog.DisplayAequilibraEFormatsDialog.csv_file_path"
     mocker.patch(out_func, return_value=f"{tmpdir}/{name}.csv")
 
-    dialog = DisplayAequilibraEFormatsDialog(ae_with_project, file_path)
+    dialog = DisplayAequilibraEFormatsDialog(sf_project, file_path)
     dialog.export()
     dialog.exit_procedure()
 
-    assert np.sum(dialog.data_to_show.matrix["matrix"]) == 360600
+    assert np.sum(dialog.data_to_show["matrix"]) == 360600
     assert "matrix" in dialog.list_cores
     assert "taz" in dialog.list_indices
     assert dialog.error is None
@@ -58,10 +58,11 @@ def test_display_data_without_project(tmpdir, ae, mocker, path):
     mocker.patch(out_func, return_value=f"{tmpdir}/{name}.csv")
 
     dialog = DisplayAequilibraEFormatsDialog(ae, file_path)
+    assert dialog.table.model().headerData(0, dialog.table.horizontalHeader().orientation()) == "1"
     dialog.export()
     dialog.exit_procedure()
 
-    assert np.sum(dialog.data_to_show.matrix["matrix"]) == 360600
+    assert np.sum(dialog.data_to_show["matrix"]) == 360600
     assert "matrix" in dialog.list_cores
     assert "taz" in dialog.list_indices
     assert dialog.error is None

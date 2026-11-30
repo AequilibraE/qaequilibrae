@@ -6,6 +6,20 @@ from qgis.core import Qgis, QgsProcessingException, QgsProcessingParameterEnum, 
 from qaequilibrae.modules.processing_provider.project_algorithm import ProcessingAlgorithm
 
 
+def export_matrix_csv(path, index, cores):
+    import pandas as pd
+    from scipy.sparse import coo_array
+
+    frames = []
+    for name, values in cores.items():
+        entries = coo_array(values)
+        data = {"row": index[entries.row], "column": index[entries.col], name: entries.data}
+        frames.append(pd.DataFrame(data).set_index(["row", "column"]))
+    if not frames:
+        raise ValueError("The matrix file has no cores")
+    pd.concat(frames, axis=1).to_csv(path)
+
+
 class ExportMatrix(ProcessingAlgorithm):
     algorithm_name = "exportmatrices"
     display_name = "Export matrices"
@@ -37,9 +51,7 @@ class ExportMatrix(ProcessingAlgorithm):
         )
 
     def processAlgorithm(self, parameters, context, feedback):
-        import pandas as pd
         from aequilibrae.matrix import from_file
-        from scipy.sparse import coo_array
 
         output_format = ("csv", "omx")[parameters["output_format"]]
         matrix_path = Path(parameters["matrix_path"])
@@ -52,14 +64,10 @@ class ExportMatrix(ProcessingAlgorithm):
             copyfile(matrix_path, dst_path)
         else:
             with from_file(matrix_path, store=True) as matrix:
-                frames = []
-                for name, values in matrix.items():
-                    entries = coo_array(values)
-                    data = {"row": matrix.index[entries.row], "column": matrix.index[entries.col], name: entries.data}
-                    frames.append(pd.DataFrame(data).set_index(["row", "column"]))
-                if not frames:
-                    raise QgsProcessingException(self.tr("The matrix file has no cores"))
-                pd.concat(frames, axis=1).to_csv(dst_path)
+                try:
+                    export_matrix_csv(dst_path, matrix.index, matrix)
+                except ValueError as error:
+                    raise QgsProcessingException(str(error)) from error
 
         return {"Output": str(dst_path)}
 

@@ -6,7 +6,7 @@ from typing import Optional
 import numpy as np
 import openmatrix as omx
 import pandas as pd
-from aequilibrae.matrix import AequilibraeMatrix
+from aequilibrae.matrix import from_file
 from qgis.PyQt import QtWidgets, uic, QtCore
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QComboBox, QCheckBox, QSpinBox, QLabel, QSpacerItem, QRadioButton
@@ -17,7 +17,7 @@ from qgis.core import QgsVectorLayer, QgsVectorLayerJoinInfo, QgsSymbol, QgsLine
 from qaequilibrae.modules.common_tools import NumpyModel, GetOutputFileName
 from qaequilibrae.modules.common_tools import layer_from_dataframe
 from qaequilibrae.modules.common_tools.auxiliary_functions import standard_path
-from qaequilibrae.modules.processing_provider.matrix_procedures.omx_interop import read_omx_core
+from qaequilibrae.modules.processing_provider.matrix_procedures.export_matrix import export_matrix_csv
 from qaequilibrae.qgis_logging import get_logger
 
 FORM_CLASS, _ = uic.loadUiType(join(dirname(__file__), "forms/ui_data_viewer.ui"))
@@ -86,13 +86,10 @@ class DisplayAequilibraEFormatsDialog(QtWidgets.QDialog, FORM_CLASS):
             self.exit_with_error()
             return
 
-        self.data_to_show = AequilibraeMatrix()
-        if not self.from_proj:
-            # The file handle above is closed by the time we leave the context manager, so we
-            # register the matrix itself, which add_matrix_parameters fills with the core on display
-            self.qgis_project.matrices[self.data_path] = self.data_to_show
-
-        self.add_matrix_parameters(self.list_indices[0], self.list_cores[0])
+        if not self.list_cores or not self.list_indices:
+            self.error = self.tr("The OMX file must contain a matrix core and a zone mapping")
+            self.exit_with_error()
+            return
 
         # Elements that will be used during the displaying
         self._layout = QVBoxLayout()
@@ -218,7 +215,7 @@ class DisplayAequilibraEFormatsDialog(QtWidgets.QDialog, FORM_CLASS):
         self.iface.mapCanvas().refresh()
 
         core = self.mat_list.currentText()
-        dt = np.array(self.data_to_show.matrix[core][:, col_id]).reshape(self.indices.shape[0])
+        dt = np.array(self.data_to_show[core][:, col_id]).reshape(self.indices.shape[0])
 
         self.map_dt(dt)
 
@@ -236,7 +233,7 @@ class DisplayAequilibraEFormatsDialog(QtWidgets.QDialog, FORM_CLASS):
         self.zones_layer.blockSignals(False)
 
         core = self.mat_list.currentText()
-        dt = np.array(self.data_to_show.matrix[core][row_id[0], :]).reshape(self.indices.shape[0])
+        dt = np.array(self.data_to_show[core][row_id[0], :]).reshape(self.indices.shape[0])
 
         self.map_dt(dt)
 
@@ -416,18 +413,22 @@ class DisplayAequilibraEFormatsDialog(QtWidgets.QDialog, FORM_CLASS):
             return
         decimals = self.decimals.value()
         separator = self.thousand_separator.isChecked()
-        m = NumpyModel(self.data_to_show, separator, decimals)
+        m = NumpyModel(self.data_to_show[self.mat_list.currentText()], self.indices, separator, decimals, self.table)
+        previous = self.table.model()
         self.table.clearSpans()
         self.table.setModel(m)
+        if previous is not None:
+            previous.deleteLater()
 
     def change_matrix_cores(self):
         idx = self.idx_list.currentText()
         core = self.mat_list.currentText()
-        self.add_matrix_parameters(idx, core)
+        self.data_to_show = from_file(self.data_path, index_name=idx, subset=[core], sparse=False)
+        if not self.from_proj:
+            self.qgis_project.matrices[self.data_path] = self.data_to_show
+        self.indices = self.data_to_show.index
+        self.idx_mapping = dict(zip(self.indices, range(len(self.indices)), strict=True))
         self.format_showing()
-
-        self.indices = self.data_to_show.index.astype(np.int32)
-        self.idx_mapping = dict(zip(self.indices, np.arange(self.indices.shape[0])))
 
     def csv_file_path(self):
         new_name, _ = GetOutputFileName(
@@ -439,7 +440,7 @@ class DisplayAequilibraEFormatsDialog(QtWidgets.QDialog, FORM_CLASS):
         new_name = self.csv_file_path()
 
         if new_name:
-            self.data_to_show.export(new_name)
+            export_matrix_csv(new_name, self.indices, self.data_to_show)
 
     def exit_with_error(self):
         self.qgis_project.iface_error_message(self.error)
@@ -447,21 +448,9 @@ class DisplayAequilibraEFormatsDialog(QtWidgets.QDialog, FORM_CLASS):
 
     def exit_procedure(self):
         if not self.from_proj:
-            self.qgis_project.matrices.pop(self.data_path)
+            self.qgis_project.matrices.pop(self.data_path, None)
         self.show()
         self.close()
-
-    def add_matrix_parameters(self, idx, field):
-        matrix_index, values = read_omx_core(self.data_path, field, idx)
-        self.data_to_show.create_empty(
-            zones=len(matrix_index),
-            matrix_names=[field],
-            file_name=self.data_to_show.random_name(),
-            memory_only=True,
-        )
-        self.data_to_show.matrix_view = values
-        self.data_to_show.index = matrix_index
-        self.data_to_show.matrix[field] = values
 
     def get_file_name(self):
         formats = ["OpenMatrix (*.omx)"]
