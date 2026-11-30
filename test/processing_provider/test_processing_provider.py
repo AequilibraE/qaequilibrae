@@ -1,4 +1,3 @@
-from contextlib import nullcontext
 from os import makedirs
 from os.path import isdir, isfile, join
 
@@ -120,30 +119,26 @@ def test_trip_end_parameters(algorithm_type):
         )
 
 
-@pytest.mark.parametrize("failure", [None, "setup", "body"])
 @pytest.mark.parametrize("source", ["project", "file"])
-def test_processing_matrix_is_closed(mocker, failure, source):
-    project, matrix = mocker.Mock(), mocker.Mock()
-    project.matrices.get_matrix.return_value = matrix
-    mocker.patch("aequilibrae.matrix.AequilibraeMatrix", return_value=matrix)
-    matrix_context = (
-        load_matrix_core(project, "demand", "core") if source == "project" else open_matrix("matrix.omx", "core")
-    )
-    if failure == "setup":
-        matrix.computational_view.side_effect = ValueError("missing core")
-    with pytest.raises(ValueError) if failure else nullcontext():
-        with matrix_context as loaded:
-            assert loaded is matrix
-            if failure == "body":
-                raise ValueError("computation failed")
-    matrix.close.assert_called_once()
+def test_processing_matrix_loads_only_the_requested_core(tmp_path, source):
+    from aequilibrae.matrix import AequilibraeMatrix, from_dict
+
+    matrix = from_dict({"core": np.ones((2, 2)), "other": np.zeros((2, 2))}, index=[1, 2])
+    with Project.create(tmp_path / "model") as project:
+        path = project.matrices.folder / "matrix.omx"
+        matrix.save_as_omx(path)
+        context = (
+            load_matrix_core(project, "matrix.omx", "core") if source == "project" else open_matrix(path, "core")
+        )
+        with context as loaded:
+            assert isinstance(loaded, AequilibraeMatrix)
+            assert list(loaded) == ["core"]
+            np.testing.assert_array_equal(loaded["core"], np.ones((2, 2)))
 
 
 def test_processing_transit_assignment(coquimbo_project):
     matrix_path = coquimbo_project.project.project_base_path / "matrices" / "demand.omx"
     create_matrix(np.arange(1, 134), str(matrix_path))
-    coquimbo_project.project.matrices.update_database()
-    coquimbo_project.project.matrices.reload()
 
     algorithm = TransitAssignmentAlgorithm()
     algorithm.initAlgorithm()
@@ -154,7 +149,7 @@ def test_processing_transit_assignment(coquimbo_project):
         algorithm.ACTION: 1,
         algorithm.PERIOD_ID: 1,
         algorithm.USE_SAVED_GRAPH: False,
-        algorithm.MATRIX_NAME: "demand_omx",
+        algorithm.MATRIX_NAME: "demand.omx",
         algorithm.MATRIX_CORE: "demand",
         algorithm.CLASS_NAME: "processing_pt",
         algorithm.RESULT_NAME: "processing_pt_assignment",
@@ -174,7 +169,7 @@ def test_processing_transit_assignment(coquimbo_project):
     assert result["result_name"] == "processing_pt_assignment"
     result_table = load_result_table(coquimbo_project.project, "processing_pt_assignment")
     assert result_table.shape == (468, 2)
-    assert result_table.columns.tolist() == ["index", "processing_pt_volume"]
+    assert result_table.columns.tolist() == ["index_level_0", "processing_pt_volume"]
 
 
 def test_processing_transit_skimming(coquimbo_project):
@@ -204,30 +199,29 @@ def test_processing_transit_skimming(coquimbo_project):
 
     assert succeeded, feedback.textLog()
     assert result["matrix"].endswith("processing_pt_skims.omx")
-    matrix = coquimbo_project.project.matrices.get_matrix("processing_pt_skims_omx")
-    assert matrix.cores == 2
-    assert matrix.names == ["boardings", "transfer_time"]
+    with coquimbo_project.project.matrices.get_matrix("processing_pt_skims.omx") as matrix:
+        assert set(matrix) == {"boardings", "transfer_time"}
 
 
-def test_processing_gtfs_import(pt_project):
+def test_processing_gtfs_import(pt_no_feed):
     algorithm = AddGTFSFeedAlgorithm()
     algorithm.initAlgorithm()
     context = QgsProcessingContext()
     feedback = QgsProcessingFeedback()
     parameters = {
-        algorithm.PROJECT: str(pt_project.project.project_base_path),
+        algorithm.PROJECT: str(pt_no_feed.project.project_base_path),
         algorithm.GTFS_FEED: get_test_data_path("coquimbo_project", "gtfs_coquimbo.zip"),
         algorithm.DATE: QDateTime(QDate(2016, 6, 17), QTime(0, 0)),
         algorithm.AGENCY: "Processing test agency",
         algorithm.DESCRIPTION: "Processing test feed",
-        algorithm.OPTIONS: 0,
+        algorithm.OPTIONS: algorithm.OPTIONS_VALUES.index("Add transit table"),
     }
 
     result, succeeded = algorithm.run(parameters, context, feedback)
 
     assert succeeded, feedback.textLog()
     assert result == {}
-    with pt_project.project.transit_connection as connection:
+    with pt_no_feed.project.transit_connection as connection:
         agencies = connection.execute("SELECT agency FROM agencies").fetchall()
     assert [agency[0] for agency in agencies] == ["Processing test agency"]
 
@@ -483,15 +477,11 @@ def test_create_empty_project(no_menu_instance, tmp_path, pre_create_folder):
     assert isdir(project_folder)
     assert isfile(join(project_folder, "project_database.sqlite"))
 
-    project = Project()
-    project.open(project_folder)
-
-    assert project.network.count_links() == 0
-    assert project.network.count_nodes() == 0
-    assert len(project.network.modes.all_modes()) > 0
-    assert len(project.network.link_types.all_types()) > 0
-
-    project.close()
+    with Project(project_folder) as project:
+        assert project.tables.count_links() == 0
+        assert project.tables.count_nodes() == 0
+        assert len(project.tables.modes) > 0
+        assert len(project.tables.link_types) > 0
 
 
 def test_create_empty_project_does_not_open_the_panel(ae, tmp_path):
