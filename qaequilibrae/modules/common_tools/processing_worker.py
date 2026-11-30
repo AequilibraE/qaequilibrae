@@ -29,7 +29,7 @@ class ProcessingWorker(QThread):
         super().__init__(parent)
         self.runner = runner
         self.parameters = parameters
-        self.project = project
+        self.project_path = project.project_base_path if project is not None else None
         self.options = options
         self.error = None
         self.result = None
@@ -43,6 +43,18 @@ class ProcessingWorker(QThread):
             feedback = _DialogFeedback(lambda: self.cancel_requested)
             feedback.message.connect(self.message.emit)
             feedback.progressChanged.connect(self.progress.emit)
-            self.result = self.runner(self.parameters, project=self.project, feedback=feedback, **self.options)
+            if self.project_path is None:
+                self.result = self.runner(self.parameters, project=None, feedback=feedback, **self.options)
+                return
+
+            from aequilibrae import Project
+            from aequilibrae.context import activate_project, get_active_project
+
+            active = get_active_project(must_exist=False)
+            try:
+                with Project(self.project_path) as project:
+                    self.result = self.runner(self.parameters, project=project, feedback=feedback, **self.options)
+            finally:
+                activate_project(active)
         except Exception as error:
             self.error = str(error)
