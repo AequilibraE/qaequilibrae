@@ -1,14 +1,12 @@
 from collections import defaultdict
 from os.path import dirname, join
-from pathlib import Path
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 import yaml
-from aequilibrae.parameters import Parameters
-from aequilibrae.paths.traffic_assignment import TrafficAssignment
-from aequilibrae.paths.traffic_class import TrafficClass
-from aequilibrae.paths.vdf import all_vdf_functions
+from aequilibrae.traffic import TrafficAssignment
+from aequilibrae.traffic.vdf import builtin_vdfs
 from qgis.PyQt import QtWidgets
 from qgis.PyQt.QtCore import QItemSelectionModel, Qt
 from qgis.PyQt.QtGui import QColor, QPalette, QKeySequence
@@ -40,6 +38,16 @@ BAND_STEP_FROM_LIGHT = 15
 BAND_STEP_FROM_DARK = 18
 
 
+@dataclass(frozen=True)
+class ClassSettings:
+    matrix_name: str
+    mode: str
+    pce: float
+    block_centroid_flows: bool
+    fixed_cost_field: str | None
+    vot: float
+
+
 class TrafficAssignmentDialog(BaseDialog):
     def __init__(self, qgis_project):
         super().__init__(ui_file=join(dirname(__file__), "forms/ui_traffic_assignment.ui"), qgis_project=qgis_project)
@@ -52,19 +60,17 @@ class TrafficAssignmentDialog(BaseDialog):
         self.report = None
         self.traffic_classes = {}
         self.class_cores = {}
-        self.class_excluded_links = {}
         self.vdf_parameters = {}
-        self.matrices = pd.DataFrame([])
         self.skims = {}
         self.worker_thread = None
         self.processing_results = None
         self.all_modes = {}
         self.__populate_project_info()
         self.select_links = {}
-        self.__rebuilt_modes = set()
         self.__current_links = []
-        self.__project_links = self.project.network.links.data.link_id
-        self.link_layer = self.qgis_project.layers["links"][0]
+        self.__project_links = set(self.project.tables.links.data.link_id)
+        self.chb_chosen_links.setEnabled(False)
+        self.chb_chosen_links.setToolTip(self.tr("Edit the network modes to exclude links from assignment."))
         self._from_yaml = False
 
         # Signals for the project tab
@@ -97,12 +103,12 @@ class TrafficAssignmentDialog(BaseDialog):
             self.cb_choose_algorithm.addItem(algo)
         self.cb_choose_algorithm.setCurrentIndex(len(TrafficAssignment.all_algorithms) - 1)
 
-        for vdf in all_vdf_functions:
+        for vdf in builtin_vdfs():
             self.cob_vdf.addItem(vdf)
 
         self.cob_vdf.currentIndexChanged.connect(self.__change_vdf)
 
-        parameters = Parameters().parameters["assignment"]["equilibrium"]
+        parameters = self.project.parameters["assignment"]["equilibrium"]
         self.rel_gap.setText(str(parameters["rgap"]))
         self.max_iter.setText(str(parameters["maximum_iterations"]))
 
@@ -169,6 +175,9 @@ class TrafficAssignmentDialog(BaseDialog):
             with open(file_path, "r") as f:
                 params = yaml.safe_load(f)
 
+            if any(settings.get("excluded_links") for item in params["traffic_classes"] for settings in item.values()):
+                self.qgis_project.iface_error_message(self.chb_chosen_links.toolTip(), self.tr("Input error"))
+                return
             self._from_yaml = True
 
             # Populate Traffic Classes tab
@@ -176,12 +185,11 @@ class TrafficAssignmentDialog(BaseDialog):
                 for key, value in tc.items():
                     self.__select_option(self.cob_matrices, value["matrix_name"], "matrix")
                     self.change_matrix_selected()
-                    # From the combo rather than from the config, so that the cores listed below
-                    # come from the same matrix `_create_traffic_class` is going to pick up
-                    names = self.project.matrices.get_matrix(self.cob_matrices.currentText()).names
                     cores = value.get("matrix_cores", [value.get("matrix_core")])
                     self.tbl_core_list.clearSelection()
                     selection = self.tbl_core_list.selectionModel()
+                    model = selection.model()
+                    names = [model.index(row, 0).data() for row in range(model.rowCount())]
                     flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
                     for core in cores:
                         selection.select(selection.model().index(names.index(core), 0), flags)
@@ -195,14 +203,12 @@ class TrafficAssignmentDialog(BaseDialog):
                         self.__select_option(self.cob_fixed_cost, value["fixed_cost"], "fixed cost field")
                         self.vot_setter.setValue(value["vot"])
                     self._create_traffic_class(value["network_mode"])
-                    self.class_excluded_links[key] = value.get("excluded_links", [])
 
                     # Populate Skimming tab, through the same redraw the buttons go through
                     if "skims" in value:
-                        traffic_class = self.traffic_classes[key]
                         choices = self.skim_choices()
                         for skim, config in value["skims"].items():
-                            self.skims[traffic_class._id].append(skim)
+                            self.skims[key].append(skim)
                             choices[(key, skim)] = ("final" in config, "blended" in config)
                         self.redraw_skim_table(choices)
                         self.refresh_available_skims()
@@ -249,6 +255,7 @@ class TrafficAssignmentDialog(BaseDialog):
                     table.cellWidget(i, 1).setText(str(value))
 
             self.output_scenario_name.setText(params["assignment"]["result_name"])
+            self._from_yaml = False
 
     def export_yaml(self):
         file_path = self._browse_yaml_path()
@@ -263,16 +270,12 @@ class TrafficAssignmentDialog(BaseDialog):
                 data_dict["traffic_classes"].extend([{tc: {}}])
                 dc = data_dict["traffic_classes"][idx][tc]
 
-                pth = Path(info.matrix.file_path).name
-                df = self.project.matrices.list()
-                dc["matrix_name"] = df.loc[df["file_name"] == pth]["name"].values[0]
+                dc["matrix_name"] = info.matrix_name
                 cores = self.class_cores[tc]
                 dc["matrix_core"] = cores[0]
                 if len(cores) > 1:
                     dc["matrix_cores"] = cores
                 dc["network_mode"] = info.mode
-                if excluded := self.class_excluded_links.get(tc):
-                    dc["excluded_links"] = excluded
                 dc["pce"] = info.pce
                 # Taken from the class rather than from the checkbox, which only reflects the class
                 # currently being edited: keying off it would write the fixed cost for classes that
@@ -280,7 +283,7 @@ class TrafficAssignmentDialog(BaseDialog):
                 if info.fixed_cost_field:
                     dc["fixed_cost"] = info.fixed_cost_field
                     dc["vot"] = info.vot
-                dc["blocked_centroid_flows"] = info.graph.block_centroid_flows
+                dc["blocked_centroid_flows"] = info.block_centroid_flows
                 if self.skims[tc]:
                     if "skims" not in dc.keys():
                         dc["skims"] = {}
@@ -338,7 +341,7 @@ class TrafficAssignmentDialog(BaseDialog):
                 }
             )
 
-            p = Parameters()
+            p = self.project.project_parameters
             p.parameters["run"]["run_assignment"] = None
             p.write_back()
 
@@ -377,15 +380,12 @@ class TrafficAssignmentDialog(BaseDialog):
         if not mat_name:
             return
 
-        if " (file missing)" in mat_name:
-            df = pd.DataFrame([])
-        else:
-            matrix = self.project.matrices.get_matrix(mat_name)
-            cores = matrix.names
-
-            totals = [f"{np.nansum(matrix.get_matrix(x)):,.1f}" for x in cores]
-            df = pd.DataFrame({"matrix_core": cores, "total": totals})
-            self.but_add_class.setEnabled(True)
+        with self.project.matrices.get_matrix(mat_name) as matrix:
+            totals = {
+                core: f"{np.nansum(values):,.1f}" for core, values in matrix.items() if isinstance(values, np.ndarray)
+            }
+        df = pd.DataFrame({"matrix_core": list(totals), "total": list(totals.values())})
+        self.but_add_class.setEnabled(bool(totals))
         matrices_model = PandasModel(df)
         self.tbl_core_list.setModel(matrices_model)
         self.tbl_core_list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -414,18 +414,13 @@ class TrafficAssignmentDialog(BaseDialog):
         for m in modes:
             self.cob_mode_for_class.addItem(m)
 
-        self.skimmable_fields = self.project.network.skimmable_fields()
+        self.skimmable_fields = self.project.tables.skimmable_fields()
         for cob in [self.cob_skims_available, self.cob_capacity, self.cob_ffttime, self.cob_fixed_cost]:
             cob.clear()
             cob.addItems(self.skimmable_fields)
 
-        self.matrices = self.project.matrices.list()
-        for idx, rec in self.matrices.iterrows():
-            if not self.project.matrices.check_exists(rec["name"]):
-                self.matrices.loc[idx, "name"] += " (file missing)"
-
         self.cob_matrices.clear()
-        self.cob_matrices.addItems(self.matrices["name"].tolist())
+        self.cob_matrices.addItems(self.project.matrices.list().index.tolist())
 
     def __edit_skimming_modes(self):
         self.cob_skim_class.clear()
@@ -468,30 +463,9 @@ class TrafficAssignmentDialog(BaseDialog):
             table.setCellWidget(i, 1, val_item)
 
             val_fld = QComboBox()
-            for x in self.project.network.skimmable_fields():
+            for x in self.skimmable_fields:
                 val_fld.addItem(x)
             table.setCellWidget(i, 2, val_fld)
-
-    def __graph_for_mode(self, mode_id: str):
-        """Returns the graph for a mode, rebuilding it the first time this dialog needs it.
-
-        Graphs are cached in the project, so they outlive this dialog. They also carry a
-        snapshot of the links table taken when they were built, and get mutated along the
-        way (cost field, skimming, centroid blocking). Reusing the graph left behind by a
-        previous dialog means assigning a network that no longer matches the database,
-        which is why a failed assignment used to keep failing until the project was closed
-        and reopened. Building on first use keeps the retry within the dialog, while still
-        sharing the graph between classes of the same mode.
-
-        A mode can be built more than once in a session: the chosen links path pops its
-        graph out of the project, so the next class using that mode gets a fresh one
-        rather than the copy with links excluded.
-        """
-        if mode_id not in self.__rebuilt_modes or mode_id not in self.project.network.graphs:
-            self.project.network.build_graphs(modes=[mode_id])
-            self.__rebuilt_modes.add(mode_id)
-
-        return self.project.network.graphs[mode_id]
 
     def _create_traffic_class(self, md: str = None):
         mat_name = self.cob_matrices.currentText()
@@ -508,64 +482,27 @@ class TrafficAssignmentDialog(BaseDialog):
             self.qgis_project.iface_error_message(self.tr("Class name already used"))
             return
 
-        matrix = self.project.matrices.get_matrix(mat_name)
-
-        sel = self.tbl_core_list.selectionModel().selectedRows()
-        if not sel:
+        selection = self.tbl_core_list.selectionModel()
+        rows = selection.selectedRows() if selection is not None else []
+        if not rows:
             raise AttributeError("Matrix cores not chosen")
-        rows = [s.row() for s in sel if s.column() == 0]
-        user_classes = [matrix.names[i] for i in rows]
-        matrix.computational_view(user_classes)
-
-        # Columns are named after the cores: relabel with the class name, keep the real ones for the YAML
+        user_classes = [row.data() for row in rows]
         self.class_cores[class_name] = user_classes
-        if len(user_classes) == 1:
-            matrix.view_names = [class_name]
-        else:
-            matrix.view_names = [f"{class_name}_{core}" for core in user_classes]
-
-        nan_mask = np.isnan(matrix.matrix_view)
-        nan_count = np.count_nonzero(nan_mask)
-        if nan_count:
-            matrix.matrix_view[nan_mask] = 0.0
-            value_label = "value" if nan_count == 1 else "values"
-            logger.warning(
-                f"Replaced {nan_count:,} NaN demand {value_label} with zero in matrix '{mat_name}' "
-                f"(core(s): {', '.join(user_classes)})."
-            )
 
         mode = "" if self._from_yaml else self.cob_mode_for_class.currentText()
         mode_id = md if self._from_yaml else self.all_modes[mode]
-
-        graph = self.__graph_for_mode(mode_id)
-        self.class_excluded_links[class_name] = []
-
-        if self.chb_chosen_links.isChecked():
-            graph = self.project.network.graphs.pop(mode_id)
-            idx = self.link_layer.dataProvider().fieldNameIndex("link_id")
-            remove = [feat.attributes()[idx] for feat in self.link_layer.selectedFeatures()]
-            self.class_excluded_links[class_name] = remove
-            graph.exclude_links(remove)
-
-        graph.set_blocked_centroid_flows(self.chb_check_centroids.isChecked())
-        assigclass = TrafficClass(class_name, graph, matrix)
         pce = self.pce_setter.value()
-        assigclass.set_pce(pce)
-
-        fcost = ""
-        if self.chb_fixed_cost.isChecked():
-            vot = self.vot_setter.value()
-            assigclass.set_vot(vot)
-            assigclass.set_fixed_cost(self.cob_fixed_cost.currentText())
-            fcost = f"{vot:,.5f}*{self.cob_fixed_cost.currentText()}"
-
-        self.traffic_classes[class_name] = assigclass
+        fixed_cost = self.cob_fixed_cost.currentText() if self.chb_fixed_cost.isChecked() else None
+        vot = self.vot_setter.value() if fixed_cost else 1.0
+        fcost = f"{vot:,.5f}*{fixed_cost}" if fixed_cost else ""
+        self.traffic_classes[class_name] = ClassSettings(
+            mat_name, mode_id, pce, self.chb_check_centroids.isChecked(), fixed_cost, vot
+        )
 
         num_classes = len([x for x in self.traffic_classes.values() if x is not None])
 
         table = self.tbl_traffic_classes
         table.setRowCount(num_classes)
-        self.project.matrices.reload()
 
         idx = num_classes - 1
         for i, txt in enumerate([class_name, mode, str(len(user_classes)), fcost, str(round(pce, 4))]):
@@ -653,8 +590,7 @@ class TrafficAssignmentDialog(BaseDialog):
 
     def _add_skimming(self):
         field = self.cob_skims_available.currentText()
-        traffic_class = self.traffic_classes[self.cob_skim_class.currentText()]
-        name = traffic_class._id
+        name = self.cob_skim_class.currentText()
         if not field or field in self.skims[name]:
             # Nothing left to add, or already added: `refresh_available_skims` keeps both off
             # the list, so getting here at all means the two fell out of step
@@ -688,7 +624,6 @@ class TrafficAssignmentDialog(BaseDialog):
             class_name = self.skim_list_table.item(row, 0).text()
             field = self.skim_list_table.item(row, 1).text()
 
-            # Keyed by the class name, which is what `TrafficClass._id` holds
             if field in self.skims.get(class_name, []):
                 self.skims[class_name].remove(field)
 
@@ -817,20 +752,17 @@ class TrafficAssignmentDialog(BaseDialog):
     def processing_parameters(self):
         """Return Processing parameters from the dialog inputs."""
         algorithm = RunTrafficAssignment
-        matrices = self.project.matrices.list()
         classes = []
-        exclusions = []
         skim_choices = self.skim_choices()
         for name, cls in self.traffic_classes.items():
-            matrix_name = matrices.loc[matrices.file_name == Path(cls.matrix.file_path).name, "name"].iloc[0]
             classes.extend(
                 [
                     name,
-                    matrix_name,
+                    cls.matrix_name,
                     ",".join(self.class_cores[name]),
                     cls.mode,
                     cls.pce,
-                    cls.graph.block_centroid_flows,
+                    cls.block_centroid_flows,
                     cls.fixed_cost_field or "",
                     cls.vot,
                     ",".join(
@@ -841,8 +773,6 @@ class TrafficAssignmentDialog(BaseDialog):
                     ),
                 ]
             )
-            if links := self.class_excluded_links.get(name):
-                exclusions.extend([name, ",".join(str(link) for link in links)])
         selections = []
         if self.do_select_link.isChecked():
             for name, links in self.select_links.items():
@@ -851,7 +781,6 @@ class TrafficAssignmentDialog(BaseDialog):
         return {
             algorithm.PROJECT_FOLDER: str(self.project.project_base_path),
             algorithm.TRAFFIC_CLASSES: classes,
-            algorithm.EXCLUDED_LINKS: exclusions,
             algorithm.SELECT_LINKS: selections,
             algorithm.SELECT_LINK_NAME: self.sl_mat_name.text(),
             algorithm.SAVE_SELECT_LINK_MATRICES: self.chb_save_matrix.isChecked(),
@@ -885,7 +814,7 @@ class TrafficAssignmentDialog(BaseDialog):
             return False
 
         sql = "Select count(*) from results where table_name=?"
-        with self.project.db_connection as conn:
+        with self.project.results_connection as conn:
             if sum(conn.execute(sql, [self.scenario_name]).fetchone()):
                 self.error = self.tr("Result table name already exists. Choose a new name")
                 return False
@@ -896,7 +825,7 @@ class TrafficAssignmentDialog(BaseDialog):
                 self.error = self.tr("Missing select link matrix name.")
                 return False
 
-            if self.output_name in self.matrices:
+            if self.project.matrices.file_exists(f"{self.output_name}.omx"):
                 self.error = self.tr("Result matrix name already exists. Choose a new name.")
                 return False
 
@@ -905,8 +834,9 @@ class TrafficAssignmentDialog(BaseDialog):
     def __repeated_result_fields(self):
         """Result field names claimed by more than one class, folded as SQLite folds column names."""
         claimed = defaultdict(list)
-        for cls in self.traffic_classes.values():
-            for name in cls.matrix.view_names:
+        for class_name, cores in self.class_cores.items():
+            for core in cores:
+                name = class_name if len(cores) == 1 else f"{class_name}_{core}"
                 claimed[name.lower()].append(name)
         return sorted({name for claims in claimed.values() if len(claims) > 1 for name in claims})
 

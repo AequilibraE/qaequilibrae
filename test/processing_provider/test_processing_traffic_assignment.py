@@ -91,6 +91,31 @@ def _run(parameters):
     return outputs
 
 
+def test_assignment_dialog_builds_processing_parameters(sf_project, qtbot):
+    from qaequilibrae.modules.paths_procedures.traffic_assignment_dialog import TrafficAssignmentDialog
+
+    project = sf_project.project
+    menu = SimpleNamespace(
+        project=project, iface=None, block_change_scenario=lambda: None, allow_change_scenario=lambda: None
+    )
+    dialog = TrafficAssignmentDialog(menu)
+    qtbot.addWidget(dialog)
+    dialog.cob_mode_for_class.setCurrentText("car (c)")
+    dialog.cob_matrices.setCurrentText("demand.omx")
+    dialog.tbl_core_list.selectRow(0)
+    dialog._create_traffic_class()
+    dialog.cob_capacity.setCurrentText("capacity")
+    dialog.cob_ffttime.setCurrentText("free_flow_time")
+    dialog.output_scenario_name.setText("dialog_assignment")
+    dialog.max_iter.setText("3")
+    dialog.tbl_vdf_parameters.cellWidget(0, 1).setText("0.15")
+    dialog.tbl_vdf_parameters.cellWidget(1, 1).setText("4")
+    assert dialog.check_data(), dialog.error
+
+    outputs = operation.run_traffic_assignment(dialog.processing_parameters(), project=project)
+    assert outputs[RunTrafficAssignment.OUTPUT_RESULT_NAME] == "dialog_assignment"
+
+
 def test_traffic_classes_from_project(sf_project):
     classes = operation.traffic_classes_from_project(sf_project.project)
     by_name = {name: options for item in classes for name, options in item.items()}
