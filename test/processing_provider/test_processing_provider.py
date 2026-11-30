@@ -601,14 +601,14 @@ def _synthetic_future_vector_layer():
     return layer_from_dataframe(dataframe, "synthetic_future_vector")
 
 
-def test_iterative_proportional_fitting(ae_with_project, folder_path):
+def test_iterative_proportional_fitting(sf_project, folder_path):
     makedirs(folder_path, exist_ok=True)
     layer = _synthetic_future_vector_layer()
     output_path = join(folder_path, "ipf.omx")
 
     parameters = {
-        IterativeProportionalFitting.PROJECT_FOLDER: str(ae_with_project.project.project_base_path),
-        IterativeProportionalFitting.SEED_MATRIX_NAME: "demand",
+        IterativeProportionalFitting.PROJECT_FOLDER: str(sf_project.project.project_base_path),
+        IterativeProportionalFitting.SEED_MATRIX_NAME: "demand.omx",
         IterativeProportionalFitting.SEED_MATRIX_CORE: "matrix",
         IterativeProportionalFitting.VECTOR_SOURCE: layer,
         IterativeProportionalFitting.INDEX_FIELD: "index",
@@ -629,15 +629,15 @@ def test_iterative_proportional_fitting(ae_with_project, folder_path):
     assert result[IterativeProportionalFitting.OUTPUT_MATRIX] == output_path
 
 
-def test_apply_gravity(ae_with_project, folder_path):
+def test_apply_gravity(sf_project, folder_path):
     makedirs(folder_path, exist_ok=True)
     layer = _synthetic_future_vector_layer()
     output_path = join(folder_path, "gravity.omx")
 
     parameters = {
-        ApplyGravity.PROJECT_FOLDER: str(ae_with_project.project.project_base_path),
-        ApplyGravity.IMPEDANCE_MATRIX_NAME: "trafficassignment_dp_x_car_omx",
-        ApplyGravity.IMPEDANCE_MATRIX_CORE: "free_flow_time_final",
+        ApplyGravity.PROJECT_FOLDER: str(sf_project.project.project_base_path),
+        ApplyGravity.IMPEDANCE_MATRIX_NAME: "skims.omx",
+        ApplyGravity.IMPEDANCE_MATRIX_CORE: "time_final",
         ApplyGravity.VECTOR_SOURCE: layer,
         ApplyGravity.INDEX_FIELD: "index",
         ApplyGravity.ROW_FIELD: "origins",
@@ -660,16 +660,16 @@ def test_apply_gravity(ae_with_project, folder_path):
     assert result[ApplyGravity.OUTPUT_MATRIX] == output_path
 
 
-def test_calibrate_gravity(sf_project_with_assignment, folder_path):
+def test_calibrate_gravity(sf_project, folder_path):
     makedirs(folder_path, exist_ok=True)
     output_path = join(folder_path, "calibrated.mod")
 
     parameters = {
-        CalibrateGravity.PROJECT_FOLDER: str(sf_project_with_assignment.project.project_base_path),
-        CalibrateGravity.OBSERVED_MATRIX_NAME: "demand_omx",
+        CalibrateGravity.PROJECT_FOLDER: str(sf_project.project.project_base_path),
+        CalibrateGravity.OBSERVED_MATRIX_NAME: "demand.omx",
         CalibrateGravity.OBSERVED_MATRIX_CORE: "matrix",
-        CalibrateGravity.IMPEDANCE_MATRIX_NAME: "assignment_car",
-        CalibrateGravity.IMPEDANCE_MATRIX_CORE: "free_flow_time_final",
+        CalibrateGravity.IMPEDANCE_MATRIX_NAME: "skims.omx",
+        CalibrateGravity.IMPEDANCE_MATRIX_CORE: "time_final",
         CalibrateGravity.FUNCTION: 0,
         CalibrateGravity.NAN_AS_ZERO: False,
         CalibrateGravity.OUTPUT_MODEL: output_path,

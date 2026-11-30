@@ -109,7 +109,7 @@ class ApplyGravity(ProjectAlgorithm):
                 )
                 gravity.apply()
                 assert gravity.output is not None
-                gravity.output.export(Path(output_path))
+                gravity.output.save_as_omx(Path(output_path))
         except Exception as error:
             raise QgsProcessingException(self.tr(str(error))) from error
 

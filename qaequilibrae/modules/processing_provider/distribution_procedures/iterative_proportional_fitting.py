@@ -75,6 +75,7 @@ class IterativeProportionalFitting(ProjectAlgorithm):
             ):
                 feedback.pushInfo(self.tr("Fitting the seed matrix"))
                 ipf = Ipf(
+                    project=project,
                     matrix=seed_matrix,
                     vectors=vectors,
                     row_field=row_field,
@@ -84,7 +85,7 @@ class IterativeProportionalFitting(ProjectAlgorithm):
                 ipf.fit()
                 if ipf.error is not None:
                     raise ValueError(str(ipf.error))
-                ipf.output.export(Path(output_path))
+                ipf.output.save_as_omx(Path(output_path))
         except Exception as error:
             raise QgsProcessingException(self.tr(str(error))) from error
 
