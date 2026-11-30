@@ -92,9 +92,7 @@ class RouteChoiceDialog(BaseDialog):
         self.cob_net_field.addItems(flds)
 
     def list_matrices(self):
-        for _, rec in self.proj_matrices.iterrows():
-            if len(rec.WARNINGS) == 0:
-                self.cob_matrices.addItem(rec["name"])
+        self.cob_matrices.addItems(self.proj_matrices["file_name"].tolist())
 
     def set_matrix(self):
         if self.cob_matrices.currentIndex() < 0:

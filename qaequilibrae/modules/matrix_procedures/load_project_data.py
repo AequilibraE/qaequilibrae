@@ -45,7 +45,7 @@ class LoadProjectDataDialog(BaseDialog):
             self.load_matrices()
             self.load_results()
 
-            self.but_update_matrices.clicked.connect(self.update_matrix_table)
+            self.but_update_matrices.clicked.connect(self.load_matrices)
             self.but_load_Results.clicked.connect(self.load_result_table)
             self.but_load_matrix.clicked.connect(self.display_matrix)
 
@@ -64,10 +64,7 @@ class LoadProjectDataDialog(BaseDialog):
         idx = [x.row() for x in list(self.list_matrices.selectionModel().selectedRows())]
         if not idx:
             return
-        if self.matrices["WARNINGS"][idx[0]] != "":
-            return
-
-        file_path = self.project.project_base_path / "matrices" / self.matrices["file_name"][idx[0]]
+        file_path = self.project.matrices.folder / self.matrices["file_name"].iloc[idx[0]]
 
         dlg2 = DisplayAequilibraEFormatsDialog(self.qgis_project, file_path)
         dlg2.show()
@@ -79,14 +76,6 @@ class LoadProjectDataDialog(BaseDialog):
         self.matrices_model = PandasModel(self.matrices)
         self.list_matrices.setModel(self.matrices_model)
 
-    def update_matrix_table(self):
-        matrices = self.project.matrices
-        matrices.update_database()
-        with self.project.db_connection as conn:
-            qry = """UPDATE matrices SET name = substr(file_name, 1, length(file_name)-4) WHERE name like "b''%";"""
-            conn.execute(qry)
-        self.load_matrices()
-
     def delete_matrix_record(self, index=None):
         """Deletes the double-clicked matrix, after the user confirms it."""
         if index is None:
@@ -96,11 +85,11 @@ class LoadProjectDataDialog(BaseDialog):
         if row < 0:
             return
 
-        matrix_name = self.matrices["name"].iloc[row]
-        if self.matrices["WARNINGS"].iloc[row]:
-            question = self.tr("Delete the matrix record '{}'?").format(matrix_name)
-        else:
-            question = self.tr("Delete the matrix '{}' and its file from disk?").format(matrix_name)
+        matrix_name = self.matrices["file_name"].iloc[row]
+        if not self.project.matrices.file_exists(matrix_name):
+            self.load_matrices()
+            return
+        question = self.tr("Delete the matrix file '{}'?").format(matrix_name)
         if not self.confirm_deletion(self.tr("Delete matrix"), question):
             return
 

@@ -111,8 +111,8 @@ class DistributionModelsDialog(BaseDialog):
 
         self.matrices_model = PandasModel(self.matrices)
         self.list_matrices.setModel(self.matrices_model)
-        self.cob_imped_mat.addItems(self.matrices["name"].tolist())
-        self.cob_seed_mat.addItems(self.matrices["name"].tolist())
+        self.cob_imped_mat.addItems(self.matrices["file_name"].tolist())
+        self.cob_seed_mat.addItems(self.matrices["file_name"].tolist())
 
     def configure_inputs(self):
         self.but_run.setVisible(True)

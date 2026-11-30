@@ -56,9 +56,7 @@ class DesireLinesDialog(BaseDialog):
         self.set_show_matrices()
 
     def list_matrices(self):
-        for idx, rec in self.proj_matrices.iterrows():
-            if len(rec.WARNINGS) == 0:
-                self.cob_matrices.addItem(rec["name"])
+        self.cob_matrices.addItems(self.proj_matrices["file_name"].tolist())
         for key in self.qgis_project.matrices.keys():
             self.cob_matrices.addItem(key)
 
