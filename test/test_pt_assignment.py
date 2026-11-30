@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
 import pytest
-from aequilibrae.transit import Transit
 from qgis.PyQt.QtCore import Qt, QTime
 from qgis.PyQt.QtWidgets import QDialog
 
@@ -229,7 +228,7 @@ def test_no_graph(qtbot, coquimbo_project, mock_period):
 
 def test_no_graph_for_period(qtbot, coquimbo_project, mock_period):
     # Save a graph in the project before
-    data = Transit(coquimbo_project.project)
+    data = coquimbo_project.project.transit
 
     graph = data.create_graph(
         with_outer_stop_transfers=False,
@@ -259,7 +258,7 @@ def test_no_graph_for_period(qtbot, coquimbo_project, mock_period):
 
 def test_reuse_graph_in_project(qtbot, coquimbo_project):
     # Save a graph in the project before
-    data = Transit(coquimbo_project.project)
+    data = coquimbo_project.project.transit
 
     graph = data.create_graph(
         with_outer_stop_transfers=False,

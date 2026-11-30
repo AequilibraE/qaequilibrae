@@ -1,7 +1,6 @@
 from datetime import datetime
 
 import pytest
-from aequilibrae.transit import Transit
 
 from qaequilibrae.modules.transit_procedures.gtfs_feed import GTFSFeed
 from qaequilibrae.modules.transit_procedures.gtfs_importer import GTFSImporter
@@ -18,7 +17,7 @@ def test_add_new_feed(pt_no_feed, mocker):
     assert importer.label_3.text() == "Add transit table"
     assert importer.rdo_clear.text() == "Create new route system"
 
-    data = Transit(pt_no_feed.project)
+    data = pt_no_feed.project.scenario.create_transit_database()
     feed = GTFSFeed(pt_no_feed, data)
 
     assert feed.label.text() == "Route capacities"
@@ -76,7 +75,7 @@ def test_add_other_feed(pt_project, set_agency, set_date, is_checked, mocker):
     assert importer.rdo_clear.text() == "Overwrite Routes"
     assert importer.rdo_keep.text() == "Add to Existing Routes"
 
-    data = Transit(pt_project.project)
+    data = pt_project.project.transit
     feed = GTFSFeed(pt_project, data)
 
     assert feed.label.text() == "Route capacities"

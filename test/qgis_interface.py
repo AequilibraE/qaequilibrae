@@ -23,12 +23,12 @@ __copyright__ = (
     "Copyright (c) 2014 Tim Sutton, tim@linfiniti.com"
 )
 
-from aequilibrae.context import get_logger
+import logging
 from qgis.PyQt.QtCore import QObject, pyqtSlot, pyqtSignal
 from qgis.core import QgsMapLayerRegistry
 from qgis.gui import QgsMapCanvasLayer
 
-LOGGER = get_logger()
+LOGGER = logging.getLogger("aequilibrae")
 
 
 # noinspection PyMethodMayBeStatic,PyPep8Naming

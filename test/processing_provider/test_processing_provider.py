@@ -8,7 +8,7 @@ import pytest
 from aequilibrae import Project
 from aequilibrae.matrix import AequilibraeMatrix
 from qaequilibrae.modules.matrix_procedures.load_result_table import load_result_table
-from aequilibrae.utils.create_example import create_example
+from aequilibrae.examples import create_example
 from qgis.core import (
     Qgis,
     QgsApplication,
