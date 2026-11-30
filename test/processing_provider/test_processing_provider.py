@@ -408,36 +408,21 @@ def test_matrix_calc_rejects_a_result_that_is_not_a_matrix(folder_path):
     assert not isfile(parameters["file_path"])
 
 
-def test_trip_length_distribution(ae_with_project, folder_path):
-    matrices = ae_with_project.project.matrices
-    mat_names = matrices.list()["name"].tolist()
-
+def test_trip_length_distribution(sf_project, folder_path):
     parameters = {
-        "demand_mat_name": 3,
+        "PROJECT_FOLDER": str(sf_project.project.project_base_path),
+        "demand_mat_name": "demand.omx",
         "demand_mat_core": "matrix",
-        "skim_mat_name": 5,
+        "skim_mat_name": "skims.omx",
         "skim_mat_core": "distance_blended",
         "file_path": join(folder_path, "my_file.png"),
     }
 
     action = TripLengthDistribution()
-    action.matrices = matrices
-    action.mat_names = mat_names
-
-    class DummyContext:
-        pass
-
-    class DummyFeedback:
-        def pushInfo(self, msg):
-            pass
-
-        def reportError(self, msg):
-            pass
-
-    context = DummyContext()
-    feedback = DummyFeedback()
-
-    _ = action.processAlgorithm(parameters, context, feedback)
+    action.initAlgorithm()
+    feedback = QgsProcessingFeedback()
+    _, ok = action.run(parameters, QgsProcessingContext(), feedback)
+    assert ok, feedback.textLog()
 
     assert isfile(parameters["file_path"])
 

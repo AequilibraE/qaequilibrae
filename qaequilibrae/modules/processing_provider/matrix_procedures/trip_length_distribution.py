@@ -3,7 +3,6 @@ from math import ceil, floor, log10
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 from qgis.core import (
     QgsProcessingException,
     QgsProcessingParameterFileDestination,
@@ -38,56 +37,44 @@ class TripLengthDistribution(ProjectAlgorithm):
 
     def processAlgorithm(self, parameters, context, feedback):
         with ExitStack() as resources:
-            if self.PROJECT_FOLDER in parameters:
-                project = resources.enter_context(borrow_project(self.project_folder(parameters, context)))
-                matrices = project.matrices
-                mat_names = matrices.list()["name"].tolist()
-            else:
-                # Legacy direct callers inject a matrix manager and use enum indexes.
-                if not hasattr(self, "matrices") or not hasattr(self, "mat_names"):
-                    raise QgsProcessingException(self.tr("An AequilibraE project folder is required"))
-                matrices, mat_names = self.matrices, self.mat_names
-
+            project = resources.enter_context(borrow_project(self.project_folder(parameters, context)))
             selected = {}
+            index = None
             for kind in ("demand", "skim"):
-                name = parameters[f"{kind}_mat_name"]
-                matrix = matrices.get_matrix(mat_names[name] if isinstance(name, int) else str(name))
-                resources.callback(matrix.close)
-                core = parameters[f"{kind}_mat_core"]
-                if core not in matrix.names:
-                    feedback.reportError(
-                        f"{kind.title()} matrix core {core!r} not found in available cores: {matrix.names}"
-                    )
-                    return {"Output": f"Error: {kind.title()} matrix core {core!r} not found"}
-                matrix.computational_view([core])
-                feedback.pushInfo(f"Successfully set computational view for {kind} matrix")
-                selected[kind] = matrix
-            demand_matrix, skim_matrix = selected["demand"], selected["skim"]
+                name = self.parameterAsString(parameters, f"{kind}_mat_name", context)
+                core = self.parameterAsString(parameters, f"{kind}_mat_core", context)
+                matrix = project.matrices.get_matrix(name, subset=[core], sparse=False)
+                if index is not None and not np.array_equal(index, matrix.index):
+                    raise QgsProcessingException(self.tr("Demand and skim matrices must have the same zone order"))
+                index = matrix.index
+                selected[kind] = matrix[core]
+            demand, skim = selected["demand"], selected["skim"]
 
             figure, axis = plt.subplots()
             resources.callback(plt.close, figure)
-            zone_scale = floor(skim_matrix.index.shape[0] / 10)
-            bin_count = max(1, floor(log10(skim_matrix.matrix_view.shape[0]) * zone_scale))
+            zone_count = skim.shape[0]
+            zone_scale = floor(zone_count / 10)
+            bin_count = max(1, floor(log10(max(zone_count, 1)) * zone_scale))
             counts, bin_edges, _ = axis.hist(
-                np.nan_to_num(skim_matrix.matrix_view.flatten(), nan=0),
+                np.nan_to_num(skim.ravel(), nan=0),
                 bins=bin_count,
-                weights=np.nan_to_num(demand_matrix.matrix_view.flatten()),
+                weights=np.nan_to_num(demand.ravel()),
                 density=False,
                 facecolor="#146DB3",
                 alpha=0.75,
             )
 
-            histogram = pd.DataFrame([counts[1:], bin_edges[1:]]).transpose().fillna(0)
-            histogram.columns = ["trips", "position"]
-            histogram["cumsum"] = histogram["trips"].cumsum()
-            histogram["rate"] = histogram["cumsum"] / histogram["trips"].sum()
-            if histogram["rate"].min() == histogram["rate"].max():
-                limit_right = ceil(histogram["position"].values[-1])
+            # Ignore the first bin when scaling the axes to keep short trips from hiding the tail.
+            tail = counts[1:] if len(counts) > 1 else counts
+            total = tail.sum()
+            if total > 0:
+                cutoff = np.searchsorted(tail.cumsum(), 0.99 * total)
+                right_edge = bin_edges[len(counts) - len(tail) + cutoff + 1]
             else:
-                limit_right = ceil(histogram[histogram["rate"] <= 0.99]["position"].values[-1])
+                right_edge = bin_edges[-1]
 
-            axis.set_xlim(left=0, right=limit_right)
-            axis.set_ylim(bottom=0, top=ceil(max(counts[1:]) * 1.1))
+            axis.set_xlim(left=0, right=max(1, ceil(right_edge)))
+            axis.set_ylim(bottom=0, top=max(1, ceil(tail.max() * 1.1)))
             axis.set_xlabel("Trip length")
             axis.set_ylabel("Trips")
             axis.set_title(parameters.get("plot_name", "Trip length distribution"))
