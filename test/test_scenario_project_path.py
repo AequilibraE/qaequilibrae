@@ -1,6 +1,10 @@
+import sqlite3
+from contextlib import closing
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
+from qgis.PyQt.QtWidgets import QMessageBox
 
 from qaequilibrae.modules.menu_actions.load_project_action import _project_root, _run_load_project_from_path
 
@@ -82,3 +86,23 @@ def test_load_project_from_scenario_folder(qgis_iface, sf_project):
         assert ae.available_scenarios == ["root", "a_scenario"]
     finally:
         ae.run_close_project()
+
+
+@pytest.mark.parametrize("answer", [QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No])
+def test_older_project_opens_only_after_upgrade(ae, sioux_falls_project_path, mocker, answer):
+    # A scenario still missing AequilibraE 2.0's last migration, like one created by 1.7.2
+    old = Path(sioux_falls_project_path) / "scenarios" / "old"
+    old.mkdir(parents=True)
+    copyfile(Path(sioux_falls_project_path) / "project_database.sqlite", old / "project_database.sqlite")
+    with closing(sqlite3.connect(old / "project_database.sqlite")) as conn, conn:
+        conn.execute("UPDATE migrations SET status='MISSING' WHERE id=11")
+    question = mocker.patch.object(QMessageBox, "question", return_value=answer)
+
+    _run_load_project_from_path(ae, sioux_falls_project_path)
+
+    question.assert_called_once()
+    upgraded = answer == QMessageBox.StandardButton.Yes
+    assert (ae.project is not None) is upgraded
+    with closing(sqlite3.connect(old / "project_database.sqlite")) as conn:
+        status = conn.execute("SELECT status FROM migrations WHERE id=11").fetchone()[0]
+    assert status == ("APPLIED" if upgraded else "MISSING")

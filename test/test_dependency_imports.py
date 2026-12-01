@@ -65,8 +65,8 @@ def test_dependencies_import_with_qgis_hdf5_loaded(tmp_path):
             # AequilibraE can itself import QGIS. Keep the clean control
             # limited to h5py, and use the plugin's import order in QGIS.
             if sys.argv[3] == "qgis":
-                print("Importing aequilibrae.project.Project", flush=True)
-                from aequilibrae.project import Project
+                print("Importing aequilibrae.Project", flush=True)
+                from aequilibrae import Project
 
             print("Importing h5py", flush=True)
             import h5py

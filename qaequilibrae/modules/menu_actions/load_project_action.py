@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -31,6 +32,8 @@ def _run_load_project_from_path(qgis_project, proj_path):
     proj_path = _project_root(proj_path)
 
     qgis_project.contents = []
+    if not _upgrade_older_project(qgis_project, Path(proj_path)):
+        return
     try:
         project = Project(proj_path)
     except FileNotFoundError as e:
@@ -59,6 +62,75 @@ def _run_load_project_from_path(qgis_project, proj_path):
             qgis_project.project = None
         project.close()
         raise
+
+
+def _upgrade_older_project(qgis_project, base: Path) -> bool:
+    """Upgrades the databases of a project made with an older AequilibraE, once the user agrees.
+
+    AequilibraE 2.0 cannot open such a project at all, so this has to happen before ``Project``,
+    for the root and for every scenario, as each scenario has databases of its own. The root goes
+    last, so that a scenario failing to upgrade leaves a project that the older version still opens.
+    Returns whether the project can be opened.
+    """
+    if not (base / "project_database.sqlite").is_file():
+        return True
+
+    folders = [*(db.parent for db in sorted(base.glob("scenarios/*/project_database.sqlite"))), base]
+    outdated = [folder for folder in folders if _needs_upgrade(folder)]
+    if not outdated:
+        return True
+
+    from aequilibrae import __version__
+    from qgis.PyQt.QtWidgets import QMessageBox
+
+    question = (
+        f"{base} was created with an older version of AequilibraE. AequilibraE {__version__} can only open it "
+        "after upgrading its databases, and the upgraded project will no longer open in AequilibraE 1.x. "
+        "Back up the project folder before upgrading.\n\nUpgrade the project now?"
+    )
+    buttons = QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+    answer = QMessageBox.question(None, "Upgrade AequilibraE project", question, buttons, QMessageBox.StandardButton.No)
+    if answer != QMessageBox.StandardButton.Yes:
+        return False
+
+    try:
+        for folder in outdated:
+            with _migrations(folder) as (closure, managers):
+                for manager in managers:
+                    manager.upgrade(closure)
+    except Exception as error:
+        qgis_project.iface_error_message(
+            f"{error}. See https://www.aequilibrae.com/latest/python/aequilibrae2_0.html to prepare it for the upgrade",
+            "Could not upgrade the project",
+        )
+        return False
+    return True
+
+
+def _needs_upgrade(folder: Path) -> bool:
+    with _migrations(folder) as (closure, managers):
+        return any(manager.find_applicable(closure) for manager in managers)
+
+
+@contextmanager
+def _migrations(folder: Path):
+    """The databases in a project or scenario folder, and the migrations that apply to them."""
+    from aequilibrae.project import MigrationManager
+    from aequilibrae.utils.db_utils import ConnectionClosure
+
+    results, transit = folder / "results_database.sqlite", folder / "public_transport.sqlite"
+    closure = ConnectionClosure(
+        folder / "project_database.sqlite",
+        results_path=results if results.is_file() else None,
+        transit_path=transit if transit.is_file() else None,
+    )
+    try:
+        managers = [MigrationManager(MigrationManager.network_migration_file)]
+        if transit.is_file():
+            managers.append(MigrationManager(MigrationManager.transit_migration_file))
+        yield closure, managers
+    finally:
+        closure.close()
 
 
 def show_project_in_panel(qgis_project, proj_path):
