@@ -8,17 +8,20 @@ from qaequilibrae.modules.transit_procedures.gtfs_importer import GTFSImporter
 from .utilities import get_test_data_path
 
 
-def test_add_new_feed(pt_no_feed, mocker):
-    mocker.patch(
-        "qaequilibrae.modules.transit_procedures.gtfs_feed.GTFSFeed.open_feed",
-    )
+def test_cancel_file_picker_leaves_project_unchanged(pt_no_feed, mocker):
+    mocker.patch("qaequilibrae.modules.transit_procedures.gtfs_feed.GetOutputFileName", return_value=("", ""))
+    importer = GTFSImporter(pt_no_feed)
+    importer.add_gtfs_feed()
+    assert not importer.feeds
+    assert not pt_no_feed.project.scenario._transit_database_path.exists()
 
+
+def test_add_new_feed(pt_no_feed):
     importer = GTFSImporter(pt_no_feed)
     assert importer.label_3.text() == "Add transit table"
     assert importer.rdo_clear.text() == "Create new route system"
 
-    data = pt_no_feed.project.scenario.create_transit_database()
-    feed = GTFSFeed(pt_no_feed, data)
+    feed = GTFSFeed(pt_no_feed)
 
     assert feed.label.text() == "Route capacities"
     assert feed.label_2.text() == "Service date"
@@ -34,12 +37,31 @@ def test_add_new_feed(pt_no_feed, mocker):
 
     importer.set_feed(feed.feed)
     importer.rdo_keep.setChecked(True)
+    assert not pt_no_feed.project.scenario._transit_database_path.exists()
     importer.execute_importer()
 
     with pt_no_feed.project.transit_connection as conn:
         var = conn.execute("select count(agency_id) from agencies").fetchone()[0]
 
     assert var == 1
+
+
+def test_failed_overwrite_preserves_existing_feed(pt_project):
+    from qaequilibrae.modules.processing_provider.transit_procedures.gtfs_import_runner import import_gtfs_feeds
+
+    project = pt_project.project
+    with project.transit_connection as connection:
+        agencies = connection.execute("SELECT * FROM agencies").fetchall()
+    assert agencies
+
+    class BrokenFeed:
+        def execute_import(self):
+            raise ValueError("Invalid replacement")
+
+    with pytest.raises(ValueError, match="Invalid replacement"):
+        import_gtfs_feeds(project, [BrokenFeed()], overwrite=True)
+    with project.transit_connection as connection:
+        assert connection.execute("SELECT * FROM agencies").fetchall() == agencies
 
 
 def test_gtfs_import_progress_uses_shared_bridge(pt_no_feed):
@@ -65,18 +87,13 @@ def test_gtfs_import_progress_uses_shared_bridge(pt_no_feed):
     ("is_checked", "set_date", "set_agency"),
     [(False, (2016, 6, 17), "New agency"), (True, (2016, 8, 21), "Other agency")],
 )
-def test_add_other_feed(pt_project, set_agency, set_date, is_checked, mocker):
-    mocker.patch(
-        "qaequilibrae.modules.transit_procedures.gtfs_feed.GTFSFeed.open_feed",
-    )
-
+def test_add_other_feed(pt_project, set_agency, set_date, is_checked):
     importer = GTFSImporter(pt_project)
     assert importer.label_3.text() == "Resetting Transit Tables"
     assert importer.rdo_clear.text() == "Overwrite Routes"
     assert importer.rdo_keep.text() == "Add to Existing Routes"
 
-    data = pt_project.project.transit
-    feed = GTFSFeed(pt_project, data)
+    feed = GTFSFeed(pt_project)
 
     assert feed.label.text() == "Route capacities"
     assert feed.label_2.text() == "Service date"

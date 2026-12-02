@@ -280,7 +280,7 @@ class ShortestPath(ProcessingAlgorithm):
             raise ShortestPathError("The nodes layer requires node_id and is_centroid fields")
 
         centroids = []
-        for feature in nodes.getFeatures():
+        for feature in cast(Iterable[QgsFeature], nodes.getFeatures()):
             if feature.attribute(centroid_index) in (True, 1, "1"):
                 centroids.append(feature.attribute(node_id_index))
         return tuple(centroids)

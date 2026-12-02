@@ -45,8 +45,10 @@ class GTFSImporter(BaseDialog):
         self.items = [self.config_box, self.progress_box]
 
     def add_gtfs_feed(self):
-        self._p = self.qgis_project.project.scenario.create_transit_database()
-        self.dlg2 = GTFSFeed(self.qgis_project, self._p)
+        self.dlg2 = GTFSFeed(self.qgis_project)
+        if not self.dlg2.open_feed():
+            self.dlg2.reject()
+            return
         self.dlg2.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint)
         self.dlg2.show()
         self.dlg2.exec()
@@ -56,30 +58,43 @@ class GTFSImporter(BaseDialog):
     def set_feed(self, feed):
         if feed is None:
             return
-        if "" in [feed.gtfs_data.agency.description, feed.gtfs_data.agency.agency]:
-            return
 
         self.feeds.append(feed)
         self.list_feeds.setRowCount(self.list_feeds.rowCount() + 1)
-        feed_txt = QTableWidgetItem(f"{feed.gtfs_data.agency.agency} ({feed.gtfs_data.feed_date})")
+        feed_txt = QTableWidgetItem(f"{feed.agency} ({feed.date})")
         feed_txt.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
         self.list_feeds.setItem(self.list_feeds.rowCount() - 1, 0, feed_txt)
 
     def execute_importer(self):
+        if not self.feeds:
+            self.qgis_project.iface_error_message(self.tr("Add a feed before starting the import."))
+            return
         for item in self.items:
             item.setVisible(not item.isVisible())
             item.setEnabled(not item.isEnabled())
         self.setFixedHeight(176)
 
-        for feed in self.feeds:
-            if self.check_allow_map_match.isChecked():
-                feed.set_allow_map_match()
-        import_gtfs_feeds(
-            self.qgis_project.project,
-            self.feeds,
-            overwrite=self.rdo_clear.isChecked() and self.is_pt_database,
-            signal_handler=self.signal_handler,
-        )
+        project = self.qgis_project.project
+        try:
+            transit = project.transit if project_has_transit(project) else project.scenario.create_transit_database()
+            feeds = [selection.builder(transit) for selection in self.feeds]
+            for feed in feeds:
+                if self.check_allow_map_match.isChecked():
+                    feed.set_allow_map_match()
+            import_gtfs_feeds(
+                project,
+                feeds,
+                overwrite=self.rdo_clear.isChecked() and self.is_pt_database,
+                signal_handler=self.signal_handler,
+            )
+        except Exception as error:
+            self.qgis_project.iface_error_message(str(error), self.tr("GTFS import failed"))
+            self.progress_box.hide()
+            self.progress_box.setEnabled(False)
+            self.config_box.show()
+            self.config_box.setEnabled(True)
+            self.setFixedHeight(380)
+            return
 
         self.qgis_project.projectManager.removeTab(0)
         self.qgis_project.update_project_layers()

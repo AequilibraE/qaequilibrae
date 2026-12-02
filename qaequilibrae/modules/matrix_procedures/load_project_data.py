@@ -66,6 +66,10 @@ class LoadProjectDataDialog(BaseDialog):
             return
         file_path = self.project.matrices.folder / self.matrices["file_name"].iloc[idx[0]]
 
+        if not file_path.is_file():
+            self.load_matrices()
+            self.qgis_project.iface_error_message(self.tr("Matrix file no longer exists: {}").format(file_path))
+            return
         dlg2 = DisplayAequilibraEFormatsDialog(self.qgis_project, file_path)
         dlg2.show()
         dlg2.exec()

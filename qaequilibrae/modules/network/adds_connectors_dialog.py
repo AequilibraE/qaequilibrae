@@ -100,6 +100,12 @@ class AddConnectorsDialog(BaseDialog):
             self.but_process.setEnabled(True)
             if self.worker_thread.error:
                 self.qgis_project.iface_error_message(self.worker_thread.error)
+            else:
+                for name in ("links", "nodes"):
+                    if name in self.qgis_project.layers:
+                        layer = self.qgis_project.layers[name][0]
+                        layer.reload()
+                        layer.triggerRepaint()
             self.exit_procedure()
 
     def exit_procedure(self):

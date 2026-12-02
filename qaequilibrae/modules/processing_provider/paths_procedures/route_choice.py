@@ -205,11 +205,14 @@ def _check_output_names(
         names.append(configuration["select_link_name"] + "_uncompressed")
     if len({name.lower() for name in names}) != len(names):
         raise RouteChoiceError("Assignment and select-link outputs require different names")
-    with project.results_connection as connection:
-        existing = {row[0].lower() for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    for name in names:
-        if name.lower() in existing:
-            raise RouteChoiceError(f"Results table '{name}' already exists")
+    if names:
+        with project.results_connection as connection:
+            existing = {
+                row[0].lower() for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+        for name in names:
+            if name.lower() in existing:
+                raise RouteChoiceError(f"Results table '{name}' already exists")
     if configuration["select_links"]:
         matrix_name = configuration["select_link_name"]
         if project.matrices.file_exists(f"{matrix_name}.omx"):
@@ -430,7 +433,7 @@ class RouteChoice(ProjectAlgorithm):
             "output_name": output_name,
             "save_choice_sets": save_choice_sets,
             "excluded_links": excluded_links,
-            "select_links": select_links,
+            "select_links": select_links if job == "assign" else {},
             "select_link_name": select_link_name,
             "sub_area": sub_area,
         }

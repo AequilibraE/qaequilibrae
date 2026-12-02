@@ -111,7 +111,7 @@ class AddGTFSFeedAlgorithm(ProjectAlgorithm):
                         self.tr("Project has no transit tables. Choose add transit table or create a route system.")
                     )
 
-                transit = project.scenario.create_transit_database()
+                transit = project.transit if has_transit else project.scenario.create_transit_database()
                 feed = transit.new_gtfs_builder(agency="", file_path=feed_path)
                 date = selected_date.date()
                 available_dates = [QDate.fromString(value, "yyyy-MM-dd") for value in feed.dates_available()]

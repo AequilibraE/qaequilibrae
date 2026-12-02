@@ -88,12 +88,15 @@ def test_route_choice_build_saves_choice_sets(sf_project):
         project.project_base_path,
         JOB="build",
         RESULT_NAME="processing_route_build",
+        SELECT_LINKS=["bridge", "1:AB"],
     )
 
     outputs = run_route_choice(parameters, project=project)
 
     assert outputs[RouteChoice.OUTPUT_ROUTES_FOLDER] == str(project.project_base_path / "route_choice")
     assert (project.project_base_path / "route_choice").is_dir()
+    assert outputs[RouteChoice.OUTPUT_SELECT_LINK_FLOWS] == ""
+    assert outputs[RouteChoice.OUTPUT_SELECT_LINK_MATRIX] == ""
 
 
 def test_route_choice_saves_select_link_outputs(coquimbo_project):

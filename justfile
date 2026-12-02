@@ -19,7 +19,7 @@ _qgis tag tty command:
 # Build the local QGIS image from the corresponding public QGIS image.
 _qgis-image tag:
     docker build --pull \
-        --build-arg QGIS_BASE_IMAGE="qgis/qgis:{{ tag }}" \
+        {{ if tag == "latest" { "" } else { "--build-arg QGIS_BASE_IMAGE=qgis/qgis:" + tag } }} \
         --tag {{ qgis_image }}:{{ tag }} \
         .
 

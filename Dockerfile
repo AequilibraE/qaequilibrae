@@ -1,4 +1,4 @@
-ARG QGIS_BASE_IMAGE=qgis/qgis:latest
+ARG QGIS_BASE_IMAGE=qgis/qgis:latest@sha256:3fb13629e890eac953f96a06257a84a1ef7bcb57f42217dc9a5eceb4d3391d23
 FROM ${QGIS_BASE_IMAGE}
 
 RUN apt update -y \

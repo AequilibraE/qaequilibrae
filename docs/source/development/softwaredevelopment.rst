@@ -49,7 +49,7 @@ Install Docker and Just. Then clone the repository. ::
     cd qaequilibrae
 
 While Docker Desktop is running, run these commands from the repository root.
-The default image is ``latest``, which uses QGIS 4.
+The local ``latest`` image uses the QGIS 4 base image pinned in the Dockerfile.
 
 .. code-block:: console
 
@@ -70,7 +70,7 @@ The default image is ``latest``, which uses QGIS 4.
     # Open an interactive shell in the QGIS test environment.
     just shell
 
-    # Install the plugin into your local copy of QGIS
+    # Link the plugin to local QGIS on Linux or macOS.
     just link
 
 If you get a failed to connect to the docker API error, ensure the docker is properly set up. Notably, if on WSL,
@@ -83,12 +83,16 @@ the image is cached. You do not need to manually handle any test environments.
 Testing in desktop QGIS
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-To test the working tree in a local QGIS installation, run ``just link``. The command
+On Linux or macOS, run ``just link`` to test the working tree in a local QGIS installation. The command
 links the plugin source into the default QGIS 4 profile.
 
 To use a different QGIS 4 profile, give its name. ::
 
     just link 4 my-profile
+
+On Windows, supply the absolute path to the plugin directory first. For example::
+
+    just link "C:\dev\qaequilibrae\qaequilibrae" 4 my-profile
 
 Restart QGIS after you run the command. You can also use the
 `Plugin Reloader <https://plugins.qgis.org/plugins/plugin_reloader/>`_ plugin to reload QAequilibraE.

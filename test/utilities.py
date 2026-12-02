@@ -300,6 +300,7 @@ def run_sfalls_assignment(project, demand, name="assignment"):
     assignment.execute(max_iterations=5, rgap=0.01)
     assignment.save_results(name)
     assignment.save_skims(name, which_ones="all")
+    return project
 
 
 def load_test_layer(folder, file_name):

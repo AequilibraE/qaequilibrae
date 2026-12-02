@@ -410,14 +410,19 @@ class RouteChoiceDialog(BaseDialog):
 
         if self.job == "execute_single":
             self.parameters["configuration"] = self._single_route_configuration()
-            self.worker_thread = RouteChoiceProcedure(qgis.utils.iface.mainWindow(), self.project, self.parameters)
+            # Build on the project connection's owning thread, before starting the worker.
+            try:
+                self.worker_thread = RouteChoiceProcedure(qgis.utils.iface.mainWindow(), self.project, self.parameters)
+            except Exception as error:
+                self.qgis_project.iface_error_message(str(error))
+                return
             self.worker_thread.signal.connect(self.signal_handler)
             self.worker_thread.start()
             self.exec()
             return
 
         parameters = self.processing_parameters()
-        if self.job == "assign" or parameters[RouteChoiceAlgorithm.SELECT_LINKS]:
+        if self.job == "assign":
             # Open the results database before creating the worker's own project connection.
             self.project.results.list()
         self.worker_thread = ProcessingWorker(
