@@ -9,7 +9,7 @@ from qgis.core import (
     QgsProcessingFeedback,
     QgsVectorLayer,
 )
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import QMetaType
 
 from qaequilibrae.modules.processing_provider.matrix_procedures.omx_interop import (
     OmxToTable,
@@ -117,10 +117,10 @@ def test_table_to_omx_rejects_zone_ids_outside_omx_range(tmp_path):
     table = QgsVectorLayer("None", "od", "memory")
     table.dataProvider().addAttributes(
         [
-            QgsField("origin", QVariant.LongLong),
-            QgsField("destination", QVariant.LongLong),
-            QgsField("core", QVariant.String),
-            QgsField("value", QVariant.Double),
+            QgsField("origin", QMetaType.Type.LongLong),
+            QgsField("destination", QMetaType.Type.LongLong),
+            QgsField("core", QMetaType.Type.QString),
+            QgsField("value", QMetaType.Type.Double),
         ]
     )
     table.updateFields()
@@ -144,10 +144,10 @@ def test_table_to_omx_rejects_fractional_zone_ids(tmp_path):
     table = QgsVectorLayer("None", "od", "memory")
     table.dataProvider().addAttributes(
         [
-            QgsField("origin", QVariant.Double),
-            QgsField("destination", QVariant.Double),
-            QgsField("core", QVariant.String),
-            QgsField("value", QVariant.Double),
+            QgsField("origin", QMetaType.Type.Double),
+            QgsField("destination", QMetaType.Type.Double),
+            QgsField("core", QMetaType.Type.QString),
+            QgsField("value", QMetaType.Type.Double),
         ]
     )
     table.updateFields()
@@ -169,10 +169,10 @@ def test_table_to_omx_cancel_removes_partial_file(tmp_path):
     table = QgsVectorLayer("None", "od", "memory")
     table.dataProvider().addAttributes(
         [
-            QgsField("origin", QVariant.LongLong),
-            QgsField("destination", QVariant.LongLong),
-            QgsField("core", QVariant.String),
-            QgsField("value", QVariant.Double),
+            QgsField("origin", QMetaType.Type.LongLong),
+            QgsField("destination", QMetaType.Type.LongLong),
+            QgsField("core", QMetaType.Type.QString),
+            QgsField("value", QMetaType.Type.Double),
         ]
     )
     table.updateFields()
@@ -202,10 +202,10 @@ def test_table_to_omx_rejects_incomplete_input(tmp_path):
     table = QgsVectorLayer("None", "od", "memory")
     table.dataProvider().addAttributes(
         [
-            QgsField("origin", QVariant.LongLong),
-            QgsField("destination", QVariant.LongLong),
-            QgsField("core", QVariant.String),
-            QgsField("value", QVariant.Double),
+            QgsField("origin", QMetaType.Type.LongLong),
+            QgsField("destination", QMetaType.Type.LongLong),
+            QgsField("core", QMetaType.Type.QString),
+            QgsField("value", QMetaType.Type.Double),
         ]
     )
     table.updateFields()

@@ -2,9 +2,6 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$QgisPython,
 
-    [Parameter(Mandatory = $true)]
-    [string]$ProfileDirectory,
-
     [string]$TestReport
 )
 
@@ -28,7 +25,7 @@ function Invoke-QgisPython {
 $repository = Split-Path -Path $PSScriptRoot -Parent
 $qgisBin = Split-Path -Path $QgisPython -Parent
 $qgisPath = Split-Path -Path $qgisBin -Parent
-$pluginPath = Join-Path $env:APPDATA "QGIS\$ProfileDirectory\profiles\default\python\plugins"
+$pluginPath = Join-Path $env:APPDATA "QGIS\QGIS4\profiles\default\python\plugins"
 $aeqPath = Join-Path $pluginPath "qaequilibrae"
 
 Copy-Item (Join-Path $repository "qaequilibrae") -Destination $aeqPath -Recurse

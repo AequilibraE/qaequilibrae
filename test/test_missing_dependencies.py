@@ -43,9 +43,8 @@ class RecordingMessageBox:
 
     Answering Cancel is the case being tested: it is what leaves the dependencies missing.
 
-    The buttons live under a nested ``StandardButton`` because that is where PyQt6 keeps them,
-    and the plugin spells them that way so it works under both Qt5 and Qt6. IntFlag is what
-    makes ``Ok | Cancel`` combine the way the real enum does.
+    The nested ``StandardButton`` matches the PyQt6 API.
+    IntFlag lets ``Ok | Cancel`` combine the buttons like the real enum.
     """
 
     class StandardButton(IntFlag):

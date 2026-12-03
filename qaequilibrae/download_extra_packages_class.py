@@ -330,9 +330,8 @@ class DownloadAll:
             # If that didn't work, it also has a valid sys.executable (unlike other platforms)
             python_exe = sys_exe
 
-        # On mac/windows sys.executable returns '/Applications/QGIS.app/Contents/MacOS/QGIS' or
-        # 'C:\\Program Files\\QGIS 3.30.0\\bin\\qgis-bin.exe' respectively so we need to explore in that area
-        # of the filesystem
+        # In desktop QGIS on macOS and Windows, sys.executable can point to QGIS itself.
+        # Look for Python in the QGIS installation instead.
         elif sys.platform == "darwin":
             python_exe = sys_exe.parent / f"python{sys.version_info[0]}.{sys.version_info[1]}"
         elif sys.platform == "win32":

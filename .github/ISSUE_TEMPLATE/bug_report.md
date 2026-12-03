@@ -33,7 +33,7 @@ If applicable, add screenshots to help explain your problem.
 
 **Desktop (please complete the following information):**
  - OS: [e.g. iOS]
- - QGIS Version [e.g. 3.14 64 bits]
+ - QGIS version [for example, 4.4.0]
 
 **Additional context**
 Add any other context about the problem here.
