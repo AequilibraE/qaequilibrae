@@ -1,5 +1,7 @@
 from contextlib import contextmanager
 from pathlib import Path
+import shutil
+import tempfile
 
 
 # Split loading between Qt action and processing, for easier unit testing
@@ -84,20 +86,46 @@ def _upgrade_older_project(qgis_project, base: Path) -> bool:
     from qgis.PyQt.QtWidgets import QMessageBox
 
     question = (
-        f"{base} was created with an older version of AequilibraE. AequilibraE {__version__} can only open it "
-        "after upgrading its databases, and the upgraded project will no longer open in AequilibraE 1.x. "
-        "Back up the project folder before upgrading.\n\nUpgrade the project now?"
+        f"{base} has databases that need AequilibraE {__version__} migrations. Before upgrading, follow the "
+        "AequilibraE 2.0 migration guide: use AequilibraE 1.7.2 to apply all root and scenario migrations, "
+        "convert and check legacy matrices, and back up the whole project folder. The 2.0 migration is not "
+        "reversible, and the upgraded project will not open in AequilibraE 1.x.\n\n"
+        "Continue with the database migrations?"
     )
     buttons = QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
     answer = QMessageBox.question(None, "Upgrade AequilibraE project", question, buttons, QMessageBox.StandardButton.No)
     if answer != QMessageBox.StandardButton.Yes:
         return False
 
+    database_paths = sorted(
+        {
+            database
+            for folder in outdated
+            for database in (
+                folder / "project_database.sqlite",
+                folder / "results_database.sqlite",
+                folder / "public_transport.sqlite",
+            )
+            if database.is_file()
+        }
+    )
     try:
-        for folder in outdated:
-            with _migrations(folder) as (closure, managers):
-                for manager in managers:
-                    manager.upgrade(closure)
+        # Keep a rollback copy of every database: migration failure must not leave a mixture of
+        # old and new scenario schemas. The user must still keep a full project backup because
+        # 2.0 migrations can also update OMX matrix files.
+        with tempfile.TemporaryDirectory(prefix="qaequilibrae-migration-") as backup_dir:
+            backups = {database: Path(backup_dir) / str(index) for index, database in enumerate(database_paths)}
+            for database, backup in backups.items():
+                shutil.copy2(database, backup)
+            try:
+                for folder in outdated:
+                    with _migrations(folder) as (closure, managers):
+                        for manager in managers:
+                            manager.upgrade(closure)
+            except Exception:
+                for database, backup in backups.items():
+                    shutil.copy2(backup, database)
+                raise
     except Exception as error:
         qgis_project.iface_error_message(
             f"{error}. See https://www.aequilibrae.com/latest/python/aequilibrae2_0.html to prepare it for the upgrade",

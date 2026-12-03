@@ -1,7 +1,6 @@
 """Build route choice sets and assign demand."""
 
 from collections.abc import Hashable, Mapping, Sequence
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
@@ -89,68 +88,68 @@ def _run_route_choice(
         cores = configuration["matrix_cores"]
         if not cores:
             raise RouteChoiceError("At least one demand core is required")
-        with nullcontext(project.matrices.get_matrix(matrix_name, subset=cores)) as matrix:
+        matrix = project.matrices.get_matrix(matrix_name, subset=cores)
+        graph = _build_utility_graph(project, configuration, nodes=matrix.index)
+        if configuration["sub_area"]:
+            if zones_layer is None:
+                raise RouteChoiceError("A polygon layer is required for sub-area analysis")
+            zones_data = zones_layer if hasattr(zones_layer, "to_crs") else geodataframe_from_layer(zones_layer)
+            polygon, crs = model_area_polygon(zones_data)
+            zones = gpd.GeoDataFrame(geometry=[polygon], crs=crs).to_crs(4326)
+            routes_folder.mkdir(parents=True, exist_ok=True)
+            sub_area = SubAreaAnalysis(graph, zones, matrix, project=project)
+            sub_area.rc.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
+            sub_area.rc.prepare()
+            push_info(feedback, "Running sub-area route-choice analysis")
+            sub_area.rc.execute(True)
+            sub_area_matrix = sub_area.post_process().reset_index().infer_objects()
+            sub_area_matrix = sub_area_matrix.groupby(["origin id", "destination id"]).sum()
+            sub_area_matrix.to_parquet(routes_folder / f"{output_name}.parquet")
+            matrix = from_df(sub_area_matrix.reset_index(), "origin id", "destination id", sparse=True)
             graph = _build_utility_graph(project, configuration, nodes=matrix.index)
-            if configuration["sub_area"]:
-                if zones_layer is None:
-                    raise RouteChoiceError("A polygon layer is required for sub-area analysis")
-                zones_data = zones_layer if hasattr(zones_layer, "to_crs") else geodataframe_from_layer(zones_layer)
-                polygon, crs = model_area_polygon(zones_data)
-                zones = gpd.GeoDataFrame(geometry=[polygon], crs=crs).to_crs(4326)
-                routes_folder.mkdir(parents=True, exist_ok=True)
-                sub_area = SubAreaAnalysis(graph, zones, matrix, project=project)
-                sub_area.rc.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
-                sub_area.rc.prepare()
-                push_info(feedback, "Running sub-area route-choice analysis")
-                sub_area.rc.execute(True)
-                sub_area_matrix = sub_area.post_process().reset_index().infer_objects()
-                sub_area_matrix = sub_area_matrix.groupby(["origin id", "destination id"]).sum()
-                sub_area_matrix.to_parquet(routes_folder / f"{output_name}.parquet")
-                matrix = from_df(sub_area_matrix.reset_index(), "origin id", "destination id", sparse=True)
-                graph = _build_utility_graph(project, configuration, nodes=matrix.index)
 
-            route_choice = AequilibraERouteChoice(graph, project=project)
-            route_choice.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
-            route_choice.set_demand(matrix)
-            route_choice.prepare()
-            if configuration["select_links"]:
-                selections = cast(
-                    dict[Hashable, list[tuple[int, int] | list[tuple[int, int]]]],
-                    configuration["select_links"],
-                )
-                route_choice.set_select_links(selections)
-            if configuration["job"] == "build" or configuration["save_choice_sets"]:
-                routes_folder.mkdir(parents=True, exist_ok=True)
-                route_choice.set_save_routes(str(routes_folder))
-            connect_progress(route_choice, feedback)
-            _check_canceled(feedback)
-            push_info(
-                feedback, "Building route choice sets" if configuration["job"] == "build" else "Assigning route choice"
+        route_choice = AequilibraERouteChoice(graph, project=project)
+        route_choice.set_choice_set_generation(configuration["algorithm"], **configuration["kwargs"])
+        route_choice.set_demand(matrix)
+        route_choice.prepare()
+        if configuration["select_links"]:
+            selections = cast(
+                dict[Hashable, list[tuple[int, int] | list[tuple[int, int]]]],
+                configuration["select_links"],
             )
-            route_choice.execute(configuration["job"] == "assign")
-            _check_canceled(feedback)
+            route_choice.set_select_links(selections)
+        if configuration["job"] == "build" or configuration["save_choice_sets"]:
+            routes_folder.mkdir(parents=True, exist_ok=True)
+            route_choice.set_save_routes(str(routes_folder))
+        connect_progress(route_choice, feedback)
+        _check_canceled(feedback)
+        push_info(
+            feedback, "Building route choice sets" if configuration["job"] == "build" else "Assigning route choice"
+        )
+        route_choice.execute(configuration["job"] == "assign")
+        _check_canceled(feedback)
 
-            outputs = {
-                RouteChoice.OUTPUT_RESULT_NAME: "",
-                RouteChoice.OUTPUT_ROUTES_FOLDER: str(routes_folder)
-                if configuration["job"] == "build" or configuration["save_choice_sets"]
-                else "",
-                RouteChoice.OUTPUT_SUB_AREA_MATRIX: str(routes_folder / f"{output_name}.parquet")
-                if configuration["sub_area"]
-                else "",
-                RouteChoice.OUTPUT_SELECT_LINK_FLOWS: "",
-                RouteChoice.OUTPUT_SELECT_LINK_MATRIX: "",
-            }
-            if configuration["job"] == "assign":
-                route_choice.save_link_flows(output_name, project=project)
-                outputs[RouteChoice.OUTPUT_RESULT_NAME] = f"{output_name}_uncompressed"
-            if configuration["select_links"]:
-                select_link_name = configuration["select_link_name"]
-                route_choice.save_select_link_flows(select_link_name, project=project)
-                matrix_path = project.matrices.folder / f"{select_link_name}.omx"
-                route_choice.save_select_link_matrices(select_link_name, project=project)
-                outputs[RouteChoice.OUTPUT_SELECT_LINK_FLOWS] = f"{select_link_name}_uncompressed"
-                outputs[RouteChoice.OUTPUT_SELECT_LINK_MATRIX] = str(matrix_path)
+        outputs = {
+            RouteChoice.OUTPUT_RESULT_NAME: "",
+            RouteChoice.OUTPUT_ROUTES_FOLDER: str(routes_folder)
+            if configuration["job"] == "build" or configuration["save_choice_sets"]
+            else "",
+            RouteChoice.OUTPUT_SUB_AREA_MATRIX: str(routes_folder / f"{output_name}.parquet")
+            if configuration["sub_area"]
+            else "",
+            RouteChoice.OUTPUT_SELECT_LINK_FLOWS: "",
+            RouteChoice.OUTPUT_SELECT_LINK_MATRIX: "",
+        }
+        if configuration["job"] == "assign":
+            route_choice.save_link_flows(output_name, project=project)
+            outputs[RouteChoice.OUTPUT_RESULT_NAME] = f"{output_name}_uncompressed"
+        if configuration["select_links"]:
+            select_link_name = configuration["select_link_name"]
+            route_choice.save_select_link_flows(select_link_name, project=project)
+            matrix_path = project.matrices.folder / f"{select_link_name}.omx"
+            route_choice.save_select_link_matrices(select_link_name, project=project)
+            outputs[RouteChoice.OUTPUT_SELECT_LINK_FLOWS] = f"{select_link_name}_uncompressed"
+            outputs[RouteChoice.OUTPUT_SELECT_LINK_MATRIX] = str(matrix_path)
 
     push_info(feedback, "Route-choice operation completed")
     return outputs
