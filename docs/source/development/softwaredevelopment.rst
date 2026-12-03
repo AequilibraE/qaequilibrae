@@ -23,21 +23,17 @@ the Python installation used by `QGIS <https://qgis.org/en/site/>`_ on Windows.
 We have not yet found an ideal source of recommendations for developing QAequilibraE, but a
 good initial take can be found in `this article <https://doi.org/10.1371/journal.pbio.1001745>`_.
 
-Please notice that QAequilibraE supports both QGIS 3.40+ (Qt5/PyQt5) and QGIS 4
-(Qt6/PyQt6), and its installation MUST WORK on the most recent long-term release (LTR)
-as well as on the most recent QGIS 4 release. In practice this means writing to the
-subset both bindings accept: fully-scoped enums (``Qt.AlignmentFlag.AlignCenter``, not
-``Qt.AlignCenter``), ``exec()`` rather than the removed ``exec_()``, imports routed
-through the ``qgis.PyQt`` shim rather than ``PyQt5`` directly, and never passing a bare
-int where an enum is expected, since PyQt6 refuses to coerce it.
+QAequilibraE requires QGIS 4.x (Qt 6).
+
+Import Qt classes from ``qgis.PyQt``. Use fully scoped enums such as
+``Qt.AlignmentFlag.AlignCenter``. Do not pass integers where PyQt6 expects an enum.
+Use ``exec()`` to open a modal dialog.
 
 Developing QAequilibraE
 -----------------------
 
-We recommend using a dedicated virtual environment to develop QAequilibraE, using the
-version of Python that ships with the QGIS release as your target. When this section was
-updated (August/2026), both LTR 3.40 and QGIS 4.0.2 were coming with a default 3.12
-Python environment.
+Use a dedicated virtual environment for QAequilibraE development.
+Use the Python version that comes with your QGIS 4 installation.
 
 We also assume you are using one of `PyCharm <https://www.jetbrains.com/pycharm>`_ or 
 `VSCode <https://code.visualstudio.com/>`_, which are good IDEs for Python. If you are using
@@ -51,8 +47,9 @@ Install Docker and Just. Then clone the repository. ::
     git clone https://github.com/AequilibraE/qaequilibrae.git
     cd qaequilibrae
 
-While Docker Desktop is running, run the following commands from the repository root. The default QGIS image is the long-term
-release (LTR).
+The default QGIS 4 image is ``qgis/qgis:latest``.
+
+When Docker Desktop is running, run the following commands from the repository root.
 
 .. code-block:: console
 
@@ -73,11 +70,7 @@ release (LTR).
     # Open an interactive shell in the QGIS test environment.
     just shell
 
-    # Install the plugin into your local copy of QGIS
-    just link
-
-To use the latest QGIS image, add ``latest`` after the command name. For example,
-run ``just test latest``. ``just`` always defaults to ``LTR``.
+To use a specific QGIS 4 image, pass its tag to ``just test``.
 
 If you get a failed to connect to the docker API error, ensure the docker is properly set up. Notably, if on WSL,
 ensure WSL integration in enabled in both general settings and resources settings.
@@ -89,12 +82,12 @@ the image is cached. You do not need to manually handle any test environments.
 Testing in desktop QGIS
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-To test the working tree in a local QGIS installation, run ``just link``. The command
-links the plugin source into the default QGIS 3 profile.
+On Linux and macOS, run ``just link`` to link the plugin source to the default QGIS 4 profile.
+To select a different profile, pass its name. ::
 
-To select QGIS 4 or a non-default profile, give the QGIS major version and the profile name. ::
+    just link development
 
-    just link 4
+On Windows, use the instructions for PowerShell in the next section.
 
 Restart QGIS after you run the command. You can also use the
 `Plugin Reloader <https://plugins.qgis.org/plugins/plugin_reloader/>`_ plugin to reload QAequilibraE.
@@ -128,9 +121,7 @@ First, let's create a virtual environment for AequilibraE.
     # Install AequilibraE in an editable version
     uv pip install -e .
 
-Open PowerShell as administrator. Note that QGIS 4 keeps its profiles under ``QGIS4``,
-while the 3.x line still uses ``QGIS3`` - substitute whichever matches the QGIS you are
-developing against.
+Open PowerShell as administrator. QGIS 4 stores its profiles under ``QGIS4``.
 
 .. code-block::
 
@@ -204,11 +195,9 @@ Development Guidelines
 QAequilibraE development (tries) to follow a few standards. A huge effort is being undertaken
 by the development team to update several portions of the code are still not up to such standards.
 
-We try as much as possible to use built-in QGIS tools to develop QAequilibraE. If you need
-a guide to develop, try the 
-`QGIS testing developer cookbook <https://docs.qgis.org/testing/pdf/en/QGIS-testing-PyQGISDeveloperCookbook-en.pdf>`_
-or the `QGIS Python API documentation <https://qgis.org/pyqgis/3.40/#>`_. These two are
-going to be your development life jackets.
+Use built-in QGIS tools where possible. See the
+`PyQGIS Developer Cookbook <https://docs.qgis.org/4.4/en/docs/pyqgis_developer_cookbook/index.html>`_
+and the `QGIS Python API documentation <https://qgis.org/pyqgis/4.4/>`_.
 
 Style
 ~~~~~

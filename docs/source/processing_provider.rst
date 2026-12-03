@@ -513,7 +513,7 @@ QGIS Model Designer
 --------------
 
 The `QGIS Model Designer
-<https://docs.qgis.org/3.44/en/docs/user_manual/processing/modeler.html>`_ is a
+<https://docs.qgis.org/4.4/en/docs/user_manual/processing/modeler.html>`_ is a
 graphical interface for building new processing algorithms as compositions of
 existing ones. One defines the input parameters, connects them to each
 intermediate algorithms, and specifies the outputs. This is particularly useful
@@ -532,7 +532,9 @@ nodes, joining the nodes data to the links network, computing slope, then
 configuring and running shortest path. Doing this once is feasible, but doing it
 many times becomes tedious.
 
-We may instead build our own algorithm to do this. Open the QGIS Model Designer with **Processing > Model Designer**. See the `QGIS Model Designer documentation <https://docs.qgis.org/3.44/en/docs/user_manual/processing/modeler.html>`_ for complete instructions on use. For our example, we will add inputs for 
+To build your own algorithm, open **Processing > Model Designer**.
+See the `QGIS Model Designer documentation <https://docs.qgis.org/4.4/en/docs/user_manual/processing/modeler.html>`_
+for more instructions. In this example, add inputs for:
 
 * Nodes
 * Links

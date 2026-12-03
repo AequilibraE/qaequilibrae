@@ -1,4 +1,4 @@
-ARG QGIS_BASE_IMAGE=qgis/qgis:ltr
+ARG QGIS_BASE_IMAGE=qgis/qgis:latest
 FROM ${QGIS_BASE_IMAGE}
 
 RUN apt update -y \
