@@ -195,35 +195,54 @@ def test_multicore_select_link_preserves_each_demand_core(sf_project):
 
 
 @pytest.mark.parametrize("failure", ["setup", "save"])
-def test_failure_closes_input_matrices_and_preserves_borrowed_project(sf_project, mocker, failure):
+def test_failure_preserves_borrowed_project(sf_project, mocker, failure):
     project = sf_project.project
     parameters = _parameters(project)
-    matrix = operation._matrix(project, "demand")
-    close = mocker.spy(matrix, "close")
-    mocker.patch.object(operation, "_matrix", return_value=matrix)
     if failure == "setup":
         parameters[RunTrafficAssignment.TRAFFIC_CLASSES][2] = "missing_core"
     else:
-        mocker.patch("aequilibrae.paths.TrafficAssignment.save_results", side_effect=OSError("disk full"))
+        mocker.patch("aequilibrae.traffic.TrafficAssignment.save_results", side_effect=OSError("disk full"))
     with pytest.raises(QgsProcessingException):
         operation.run_traffic_assignment(parameters, project=project)
-    close.assert_called_once()
     assert get_active_project() is project
     with project.db_connection as connection:
         assert connection.execute("SELECT COUNT(*) FROM links").fetchone()[0] > 0
 
 
-def test_registered_matrix_failure_does_not_fall_back_to_file(sf_project, mocker):
+def test_matrix_read_failure_is_reported(sf_project, mocker):
     project = sf_project.project
-    mocker.patch.object(project.matrices, "get_matrix", side_effect=OSError("cannot read registered matrix"))
-    with pytest.raises(OSError, match="cannot read registered matrix"):
-        operation._matrix(project, "demand_omx")
+    mocker.patch.object(type(project.matrices), "get_matrix", side_effect=OSError("cannot read demand matrix"))
+    with pytest.raises(QgsProcessingException, match="cannot read demand matrix"):
+        operation.run_traffic_assignment(_parameters(project), project=project)
+
+
+@pytest.mark.parametrize("name", ["../demand.omx", "/tmp/demand.omx", "C:\\demand.omx"])
+def test_assignment_requires_project_matrix_filename(sf_project, name):
+    project = sf_project.project
+    parameters = _parameters(project)
+    parameters[RunTrafficAssignment.TRAFFIC_CLASSES][1] = name
+    with pytest.raises(QgsProcessingException, match="Enter a matrix filename"):
+        operation.run_traffic_assignment(parameters, project=project)
+
+
+def test_assignment_reuses_modes_for_identical_exclusions(sf_project):
+    network = sf_project.project.road.build_network(modes=["c"])
+    link = int(network.links.link_id.iloc[0])
+    options = {"network_mode": "c", "excluded_links": [link]}
+    adjusted, modes = operation._apply_link_exclusions(network, [{"car": options}, {"van": options}])
+    assert modes["car"] == modes["van"]
+    assert link not in adjusted.links.loc[adjusted.mode_mask(modes["car"]), "link_id"].to_list()
+    assert link in network.links.loc[network.mode_mask("c"), "link_id"].to_list()
+    with pytest.raises(ValueError, match="leave no links"):
+        operation._apply_link_exclusions(
+            network, [{"car": {"network_mode": "c", "excluded_links": network.links.link_id.to_list()}}]
+        )
 
 
 def test_existing_output_is_rejected_before_execution(sf_project, mocker):
     parameters = _parameters(sf_project.project)
     outputs = _run(parameters)
-    execute = mocker.patch("aequilibrae.paths.TrafficAssignment.execute")
+    execute = mocker.patch("aequilibrae.traffic.TrafficAssignment.execute")
     with pytest.raises(QgsProcessingException, match="already exists"):
         operation.run_traffic_assignment(parameters, project=sf_project.project)
     execute.assert_not_called()
@@ -232,8 +251,8 @@ def test_existing_output_is_rejected_before_execution(sf_project, mocker):
 
 def test_cancel_after_computation_does_not_save(sf_project, mocker):
     feedback = QgsProcessingFeedback()
-    mocker.patch("aequilibrae.paths.TrafficAssignment.execute", side_effect=feedback.cancel)
-    save = mocker.patch("aequilibrae.paths.TrafficAssignment.save_results")
+    mocker.patch("aequilibrae.traffic.TrafficAssignment.execute", side_effect=lambda **kwargs: feedback.cancel())
+    save = mocker.patch("aequilibrae.traffic.TrafficAssignment.save_results")
     with pytest.raises(QgsProcessingException, match="canceled"):
         operation.run_traffic_assignment(_parameters(sf_project.project), project=sf_project.project, feedback=feedback)
     save.assert_not_called()

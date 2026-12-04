@@ -4,13 +4,11 @@ from pprint import pformat
 
 def create_strings(dct: dict):
     """Write an assignment script using the dialog's Processing parameters."""
-    source = f"""from aequilibrae.context import get_active_project
-
-from qaequilibrae.modules.processing_provider.traffic_assignment_procedures.traffic_assignment import run_traffic_assignment
+    source = f"""from qaequilibrae.modules.processing_provider.traffic_assignment_procedures.traffic_assignment import run_traffic_assignment
 
 
-def run_assignment():
-    return run_traffic_assignment({pformat(dct["parameters"], sort_dicts=False)}, project=get_active_project())
+def run_assignment(project):
+    return run_traffic_assignment({pformat(dct["parameters"], sort_dicts=False)}, project=project)
 """
 
     out_name = Path(dct["out_name"])

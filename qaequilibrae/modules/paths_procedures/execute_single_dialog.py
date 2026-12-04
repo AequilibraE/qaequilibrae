@@ -1,10 +1,8 @@
 from os.path import dirname, join
 
-import numpy as np
-from aequilibrae.paths.route_choice import RouteChoice
-
 from qaequilibrae.modules.common_tools import Debouncer, BaseDialog
 from qaequilibrae.modules.paths_procedures.plot_route_choice import plot_results
+from qaequilibrae.modules.processing_provider.paths_procedures.route_choice import run_single_route_choice
 
 
 class ExecuteSingleDialog(BaseDialog):
@@ -20,8 +18,8 @@ class ExecuteSingleDialog(BaseDialog):
     def _base_ui_setup(self, **kwargs):
         self.graph = kwargs.get("graph")
         parameters = kwargs.get("parameters")
-        self._algo = parameters["algorithm"]
-        self._kwargs = parameters["kwargs"]
+        self.configuration = parameters["configuration"]
+        self._kwargs = self.configuration["kwargs"]
         self.demand = parameters["matrix"]
         self.link_layer = kwargs.get("link_layer")
 
@@ -40,17 +38,17 @@ class ExecuteSingleDialog(BaseDialog):
         self.sld_max_routes.sliderReleased.connect(self.execute_single)
 
     def execute_single(self):
-        from_node = int(self.node_from.text())
-        to_node = int(self.node_to.text())
-
-        nodes_of_interest = np.array([from_node, to_node], dtype=np.int64)
-        self.graph.prepare_graph(nodes_of_interest)
-
-        rc = RouteChoice(self.graph)
-        rc.set_choice_set_generation(self._algo, **self._kwargs)
-        _ = rc.execute_single(from_node, to_node, self.demand)
-
-        plot_results(rc.get_results(), from_node, to_node, self.link_layer)
+        project = self.qgis_project.project
+        if project is None:
+            self.close()
+            return
+        try:
+            from_node = int(self.node_from.text())
+            to_node = int(self.node_to.text())
+            rc, self.graph = run_single_route_choice(project, self.configuration, from_node, to_node, self.demand)
+            plot_results(rc.get_results(), from_node, to_node, self.link_layer)
+        except (ValueError, KeyError) as error:
+            self.qgis_project.iface_error_message(str(error), self.tr("Route choice error"))
 
     def exit_procedure(self):
         self.close()

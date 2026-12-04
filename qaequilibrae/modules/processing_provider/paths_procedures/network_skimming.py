@@ -36,7 +36,7 @@ class SkimmingConfiguration(TypedDict):
 
 
 def run_network_skimming(
-    parameters: dict[str, Any],
+    parameters: dict[str | None, Any],
     project: Any | None = None,
     feedback: QgsProcessingFeedback | None = None,
 ) -> dict[str, str]:
@@ -52,22 +52,26 @@ def _run_skimming(
     configuration: SkimmingConfiguration,
     feedback: QgsProcessingFeedback | None,
 ) -> dict[str, str]:
-    from aequilibrae.paths import NetworkSkimming as SkimmingProcedure
+    import numpy as np
+    from aequilibrae.routing import NetworkSkimming as SkimmingProcedure
 
     push_info(feedback, "Opening AequilibraE project")
     with borrow_project(project_folder) as project:
         _check_canceled(feedback)
         _check_output_names(project, configuration)
         mode = configuration["mode"]
-        project.network.build_graphs(modes=[mode])
-        graph = project.network.graphs[mode]
-        if configuration["trace_all_nodes"]:
-            graph.prepare_graph(graph.all_nodes)
-        graph.set_graph(configuration["cost_field"])
-        graph.set_blocked_centroid_flows(configuration["block_centroid_flows"])
+        network = project.road.build_network(modes=mode)
+        cost = configuration["cost_field"]
+        graph = network.build_graph(
+            mode,
+            cost,
+            centroids=network.mapping.node_ids if configuration["trace_all_nodes"] else None,
+            block_centroid_flows=configuration["block_centroid_flows"],
+            skimming=configuration["skim_fields"],
+        )
         if configuration["excluded_links"]:
-            graph.exclude_links(configuration["excluded_links"])
-        graph.set_skimming(configuration["skim_fields"])
+            excluded = np.isin(network.link_ids, configuration["excluded_links"])
+            graph.set_costs(np.where(excluded, np.inf, network.field_values(cost)))
 
         skimming = SkimmingProcedure(graph)
         connect_progress(skimming, feedback)
@@ -78,8 +82,16 @@ def _run_skimming(
         _check_canceled(feedback)
         push_info(feedback, "Saving network skim matrix")
         matrix_name = configuration["matrix_name"]
-        skimming.save_to_project(matrix_name, project=project)
-        matrix_path = Path(project.matrices.fldr) / f"{matrix_name}.omx"
+        file_name = f"{matrix_name}.omx"
+        project.matrices.save_matrix(
+            file_name,
+            skimming.results.skims,
+            procedure="Network skimming",
+            description=f"Network skims for mode {mode}",
+            procedure_id=skimming.procedure_id,
+            timestamp=skimming.procedure_date,
+        )
+        matrix_path = project.matrices.folder / file_name
 
     push_info(feedback, f"Saved network skim matrix as {matrix_name}")
     return {
@@ -98,7 +110,7 @@ def _check_output_names(project: Any, configuration: SkimmingConfiguration) -> N
     name = configuration["matrix_name"]
     if Path(name).name != name or "\\" in name:
         raise SkimmingError("Matrix names must not contain directory separators")
-    if project.matrices.check_exists(name) or (Path(project.matrices.fldr) / f"{name}.omx").exists():
+    if project.matrices.file_exists(f"{name}.omx"):
         raise SkimmingError(f"Matrix '{name}' already exists")
 
 
@@ -122,7 +134,7 @@ class NetworkSkimming(ProjectAlgorithm):
     OUTPUT_MATRIX_FOLDER = "OUTPUT_MATRIX_FOLDER"
     project: Any | None = None
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.add_project_folder_parameter()
         self.addParameter(QgsProcessingParameterString(self.MODE, self.tr("Network mode")))
         self.addParameter(QgsProcessingParameterString(self.COST_FIELD, self.tr("Cost field"), "distance"))
@@ -151,7 +163,7 @@ class NetworkSkimming(ProjectAlgorithm):
 
     def processAlgorithm(
         self,
-        parameters: dict[str, Any],
+        parameters: dict[str | None, Any],
         context: QgsProcessingContext,
         feedback: QgsProcessingFeedback | None,
     ) -> dict[str, str]:
@@ -162,7 +174,7 @@ class NetworkSkimming(ProjectAlgorithm):
         except Exception as error:
             raise QgsProcessingException(self.tr(str(error))) from error
 
-    def _configuration(self, parameters: dict[str, Any], context: QgsProcessingContext) -> SkimmingConfiguration:
+    def _configuration(self, parameters: dict[str | None, Any], context: QgsProcessingContext) -> SkimmingConfiguration:
         mode = self.parameterAsString(parameters, self.MODE, context).strip()
         if not mode:
             raise SkimmingError("A network mode is required")

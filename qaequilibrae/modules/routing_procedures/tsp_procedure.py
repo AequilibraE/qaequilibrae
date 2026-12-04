@@ -1,5 +1,4 @@
 from qgis.PyQt.QtCore import pyqtSignal
-from aequilibrae.paths import NetworkSkimming
 from aequilibrae.utils.interface.worker_thread import WorkerThread
 
 
@@ -20,11 +19,8 @@ class TSPProcedure(WorkerThread):
         from ortools.constraint_solver import pywrapcp
         from ortools.constraint_solver import routing_enums_pb2
 
-        ns = NetworkSkimming(self.graph)
-        ns.execute()
-
-        skm = ns.results.skims
-        mat = (skm.get_matrix(skm.names[0]) * self.mult).astype(int)
+        skm = self.graph.compute_skims().results.skims
+        mat = (skm[next(iter(skm))] * self.mult).astype(int)
         self.depot = list(skm.index).index(self.depot)
         # Create the routing index manager.
         manager = pywrapcp.RoutingIndexManager(mat.shape[0], self.vehicles, self.depot)
