@@ -19,8 +19,8 @@ class AddConnectorsDialog(BaseDialog):
         self.NewLinks = False
         self.NewNodes = False
 
-        modes = self.project.network.modes.all_modes()
-        link_types = self.project.network.link_types.all_types()
+        modes = {mode.mode_id: mode for mode in self.project.tables.modes}
+        link_types = {link_type.link_type_id: link_type for link_type in self.project.tables.link_types}
 
         self.modes = {m.mode_name: mode_id for mode_id, m in modes.items()}
         self.link_types = {lt.link_type: lt_id for lt_id, lt in link_types.items()}
@@ -99,8 +99,8 @@ class AddConnectorsDialog(BaseDialog):
             self.progressbar.setValue(val[1])
         elif val[0] == "finished":
             self.but_process.setEnabled(True)
-            self.project.network.links.refresh()
-            self.project.network.nodes.refresh()
+            if self.worker_thread.error:
+                self.qgis_project.iface_error_message(self.worker_thread.error)
             self.exit_procedure()
 
     def exit_procedure(self):

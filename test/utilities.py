@@ -8,8 +8,8 @@ from pathlib import Path
 from shutil import copyfile
 
 import numpy as np
-from aequilibrae.context import get_logger
-from aequilibrae.matrix import AequilibraeMatrix
+from logging import getLogger
+from aequilibrae.matrix import from_dict
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsFeature,
@@ -21,7 +21,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QMetaType, QUrl
 
-LOGGER = get_logger()
+LOGGER = getLogger("aequilibrae")
 QGIS_APP = None  # Static variable used to hold hand to running QGIS app
 CANVAS = None
 PARENT = None
@@ -273,38 +273,37 @@ def load_sfalls_from_layer(path):
             var[0].setCrs(crs)
 
 
-def run_sfalls_assignment(sf_project):
+def run_sfalls_assignment(sf_project, *, result_name="assignment", demand=None):
     """Runs traffic assignment with Sioux Falls data."""
 
-    from aequilibrae.paths import TrafficAssignment, TrafficClass
+    from aequilibrae.traffic import TrafficAssignment, TrafficClass
+    from aequilibrae.traffic.vdf import bpr
 
     project = sf_project.project
-    project.network.build_graphs()
+    if demand is None:
+        demand = project.matrices.get_matrix("demand.omx", subset=["matrix"])
+    car = TrafficClass(
+        name="car",
+        mode="c",
+        cost="free_flow_time",
+        demand=demand,
+        skimming=("free_flow_time", "distance"),
+        graph_options={"block_centroid_flows": False},
+    )
+    assig = TrafficAssignment(
+        network=project.road.build_network(modes="c"),
+        classes=[car],
+        project=project,
+        vdf=bpr,
+        name_mapping={"alpha": "b", "beta": "power"},
+        time_field="free_flow_time",
+        capacity_field="capacity",
+        algorithm="bfw",
+    )
+    assig.execute(max_iterations=5, rgap=0.01)
 
-    graph = project.network.graphs["c"]
-    graph.set_graph("free_flow_time")
-    graph.set_skimming(["free_flow_time", "distance"])
-    graph.set_blocked_centroid_flows(False)
-
-    demand = project.matrices.get_matrix("demand_omx")
-    demand.computational_view(["matrix"])
-
-    assigclass = TrafficClass("car", graph, demand)
-
-    assig = TrafficAssignment()
-
-    assig.set_classes([assigclass])
-    assig.set_vdf("BPR")
-    assig.set_vdf_parameters({"alpha": "b", "beta": "power"})
-    assig.set_capacity_field("capacity")
-    assig.set_time_field("free_flow_time")
-    assig.set_algorithm("bfw")
-    assig.max_iter = 5
-    assig.rgap_target = 0.01
-    assig.execute()
-
-    assig.save_results("assignment")
-    assig.save_skims("assignment", which_ones="all", format="omx")
+    assig.save_results(result_name)
+    assig.save_skims(result_name, which_ones="all", format="omx")
 
     return sf_project
 
@@ -338,15 +337,5 @@ def load_test_layer(folder, file_name):
 def create_matrix(index: np.ndarray, path: str):
     """Creates a square-matrix in which all the elements are the number 10."""
 
-    names_list = ["demand"]
-    zones = index.shape[0]
-
-    mat = AequilibraeMatrix()
-    mat.create_empty(zones=zones, matrix_names=names_list)
-    mat.index[:] = index[:]
-
-    for name in names_list:
-        mat.matrix[name][:, :] = np.full((zones, zones), 10.0)[:, :]
-
-    mat.export(path)
-    mat.close()
+    zones = len(index)
+    from_dict({"demand": np.full((zones, zones), 10.0)}, index=index).save_as_omx(path, mode="w")

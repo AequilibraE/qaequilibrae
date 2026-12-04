@@ -87,6 +87,10 @@ class AddZonesDialog(BaseDialog):
                 cbb = QComboBox()
                 for i in layer_fields:
                     cbb.addItem(i.name())
+                if field not in not_initializable and cbb.findText(field) < 0:
+                    chb1.setChecked(False)
+                if cbb.findText(field) >= 0:
+                    cbb.setCurrentText(field)
                 self.table_fields.setCellWidget(counter, 2, self.centers_item(cbb))
 
     def centers_item(self, item):
@@ -106,6 +110,8 @@ class AddZonesDialog(BaseDialog):
         elif val[0] == "update":
             self.progressbar.setValue(val[1])
         elif val[0] == "finished":
+            if self.worker_thread.error:
+                self.qgis_project.iface_error_message(self.worker_thread.error)
             self.exit_procedure()
 
     def exit_procedure(self):

@@ -1,5 +1,6 @@
 import sys
 from os.path import dirname, join
+from pathlib import Path
 from shutil import copytree
 from types import SimpleNamespace
 from uuid import uuid4
@@ -133,7 +134,7 @@ def ae(menu_factory) -> AequilibraEMenu:
 @pytest.fixture(scope="session")
 def example_project_templates(tmp_path_factory):
     """Build the example projects once and use them as read-only templates."""
-    from aequilibrae.utils.create_example import create_example
+    from aequilibrae.examples import create_example
 
     template_root = tmp_path_factory.mktemp("example_project_templates")
     templates = {}
@@ -148,8 +149,9 @@ def example_project_templates(tmp_path_factory):
 
 
 @pytest.fixture
-def sioux_falls_project_path(folder_path):
-    copytree(get_test_data_path("SiouxFalls_project"), folder_path)
+def sioux_falls_project_path(folder_path, example_project_templates):
+    copytree(example_project_templates["sioux_falls"], folder_path)
+    copytree(get_test_data_path("SiouxFalls_project", "matrices"), Path(folder_path) / "matrices", dirs_exist_ok=True)
     return folder_path
 
 
@@ -159,14 +161,33 @@ def ae_with_project(menu_factory, sioux_falls_project_path) -> AequilibraEMenu:
 
 
 @pytest.fixture
-def pt_project(menu_factory, folder_path) -> AequilibraEMenu:
-    copytree(get_test_data_path("coquimbo_project"), folder_path)
+def pt_project(menu_factory, folder_path, example_project_templates) -> AequilibraEMenu:
+    copytree(example_project_templates["coquimbo"], folder_path)
+    copytree(get_test_data_path("coquimbo_project", "matrices"), Path(folder_path) / "matrices", dirs_exist_ok=True)
     return menu_factory(folder_path)
 
 
+@pytest.fixture(scope="session")
+def pt_no_feed_template(tmp_path_factory, example_project_templates):
+    from aequilibrae import Project
+
+    folder = tmp_path_factory.mktemp("no_feed_template") / "model"
+    copytree(example_project_templates["coquimbo"], folder)
+    (folder / "public_transport.sqlite").unlink()
+    # Keep a small subset of the example zones, with no pre-existing connectors.
+    zone_ids = {33, 37, 38, 39, 40, 49, 50, 57, 58, 59, 60}
+    with Project(folder) as project, project.db_connection as connection:
+        connection.execute("DELETE FROM links WHERE link_type='centroid_connector'")
+        connection.execute("DELETE FROM nodes WHERE is_centroid=1")
+        project.tables.zones.delete_from(
+            [zone.zone_id for zone in project.tables.zones if zone.zone_id not in zone_ids]
+        )
+    return folder
+
+
 @pytest.fixture
-def pt_no_feed(menu_factory, folder_path) -> AequilibraEMenu:
-    copytree(get_test_data_path("no_pt_feed"), folder_path)
+def pt_no_feed(menu_factory, folder_path, pt_no_feed_template) -> AequilibraEMenu:
+    copytree(pt_no_feed_template, folder_path)
     return menu_factory(folder_path)
 
 
@@ -192,8 +213,7 @@ def sf_assignment_template(tmp_path_factory, example_project_templates):
     template_path = tmp_path_factory.mktemp("sf_assignment_template") / "model"
     copytree(example_project_templates["sioux_falls"], template_path)
 
-    project = Project()
-    project.open(template_path)
+    project = Project(template_path)
     run_sfalls_assignment(SimpleNamespace(project=project))
     project.close()
 

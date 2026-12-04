@@ -66,7 +66,7 @@ def test_dependencies_import_with_qgis_hdf5_loaded(tmp_path):
             # limited to h5py, and use the plugin's import order in QGIS.
             if sys.argv[3] == "qgis":
                 print("Importing aequilibrae.project.Project", flush=True)
-                from aequilibrae.project import Project
+                from aequilibrae import Project
 
             print("Importing h5py", flush=True)
             import h5py

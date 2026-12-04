@@ -31,9 +31,10 @@ sys.path.insert(0, join(dirname(__file__), "packages"))
 if ensure_regex_capable_strings():
     get_logger(__name__).info("PyArrow was built without regex support, so pandas will use Python string storage")
 
-if Path(join(dirname(__file__), "packages", "requirements.txt")).exists():
-    pass
-else:
+dependency_folder = Path(__file__).parent
+version_pin = dependency_folder / "aequilibrae_version.txt"
+installed_pin = dependency_folder / "packages" / version_pin.name
+if not installed_pin.is_file() or installed_pin.read_text() != version_pin.read_text():
     version = sys.version_info
 
     msg = messages()
@@ -85,6 +86,9 @@ try:
     from qaequilibrae.modules.menu_actions.action_create_empty_project import create_empty_project  # noqa: E402
     from qaequilibrae.modules.processing_provider.provider import Provider  # noqa: E402
 
+    from qaequilibrae.modules.common_tools.aequilibrae_progress import configure_cython_progress
+
+    configure_cython_progress()
     DEPENDENCY_ERROR = None
 except ImportError as import_error:
     # The offer above was declined, or it failed, so the dependencies are still not there. Raising
@@ -94,6 +98,7 @@ except ImportError as import_error:
     # the imports above needs a stand-in here; test_missing_dependencies.py checks that it has one.
     DEPENDENCY_ERROR = import_error
 
+    configure_cython_progress = None
     EditSnapping = DisabledSnapping
     LinkSplitter = DisabledLinkSplitter
     Provider = None
@@ -604,51 +609,50 @@ class AequilibraEMenu:
     def update_project_layers(self):
         from qaequilibrae.modules.common_tools.auxiliary_functions import project_has_transit
 
-        with self.project.db_connection_spatial as conn:
+        with self.project.db_connection as conn:
             layers = [x[0] for x in conn.execute("select f_table_name from geometry_columns;").fetchall()]
 
-            # Add transit_tables to layers
-            if project_has_transit(self.project):
-                layers += ["transit_links", "transit_routes", "transit_stops", "transit_pattern_mapping"]
+        # Populate QGIS layers after releasing the database transaction.
+        if project_has_transit(self.project):
+            layers += ["transit_links", "transit_routes", "transit_stops", "transit_pattern_mapping"]
 
-            descrlayout = QVBoxLayout()
-            hint = self.tr("Double-click a layer to add it to QGIS.")
-            note = QLabel(hint)
-            note.setWordWrap(True)
-            font = self.toolbar.font()
-            font.setPointSize(max(8, font.pointSize() - 2))
-            note.setFont(font)
-            note.setStyleSheet("color: #999999;")
-            descrlayout.addWidget(note)
+        descrlayout = QVBoxLayout()
+        hint = self.tr("Double-click a layer to add it to QGIS.")
+        note = QLabel(hint)
+        note.setWordWrap(True)
+        font = self.toolbar.font()
+        font.setPointSize(max(8, font.pointSize() - 2))
+        note.setFont(font)
+        note.setStyleSheet("color: #999999;")
+        descrlayout.addWidget(note)
 
-            self.geo_layers_table = QTableWidget()
-            self.geo_layers_table.setToolTip(hint)
-            self.geo_layers_table.doubleClicked.connect(self.load_geo_layer)
+        self.geo_layers_table = QTableWidget()
+        self.geo_layers_table.setToolTip(hint)
+        self.geo_layers_table.doubleClicked.connect(self.load_geo_layer)
 
-            self.geo_layers_table.setRowCount(len(layers))
-            self.geo_layers_table.setColumnCount(1)
-            self.geo_layers_table.horizontalHeader().hide()
-            for i, f in enumerate(layers):
-                item1 = QTableWidgetItem(f)
-                item1.setToolTip(self.tr("Double-click to add '{}' to QGIS.").format(f))
-                item1.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                self.geo_layers_table.setItem(i, 0, item1)
+        self.geo_layers_table.setRowCount(len(layers))
+        self.geo_layers_table.setColumnCount(1)
+        self.geo_layers_table.horizontalHeader().hide()
+        for i, f in enumerate(layers):
+            item1 = QTableWidgetItem(f)
+            item1.setToolTip(self.tr("Double-click to add '{}' to QGIS.").format(f))
+            item1.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+            self.geo_layers_table.setItem(i, 0, item1)
 
-            descrlayout.addWidget(self.geo_layers_table)
+        descrlayout.addWidget(self.geo_layers_table)
 
-            descr = QWidget()
-            descr.setLayout(descrlayout)
-            self.tabContents = [(descr, "Geo layers")]
-            for i in range(self.projectManager.count()):
-                self.projectManager.removeTab(i)
-            self.projectManager.addTab(descr, "Geo layers")
-            self.resize_project_panel()
-            conn.execute("PRAGMA temp_store = 0;")
+        descr = QWidget()
+        descr.setLayout(descrlayout)
+        self.tabContents = [(descr, "Geo layers")]
+        for i in range(self.projectManager.count()):
+            self.projectManager.removeTab(i)
+        self.projectManager.addTab(descr, "Geo layers")
+        self.resize_project_panel()
 
-            # Creates all layers and puts them in memory
-            self.layers.clear()
-            for lyr in layers:
-                self.create_layer_by_name(lyr)
+        # Creates all layers and puts them in memory
+        self.layers.clear()
+        for lyr in layers:
+            self.create_layer_by_name(lyr)
 
     def resize_project_panel(self):
         """Request room for the project controls within the available window or screen."""

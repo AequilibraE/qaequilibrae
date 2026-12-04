@@ -24,12 +24,20 @@ class CreatesTranspoNetProcedure(WorkerThread):
         self.node_layer = node_layer
         self.link_layer = link_layer
         self.report = []
+        self.error = None
         self.project: Project
 
     def doWork(self):
         self.signal.emit(["start", 5, self.tr("Initializing project")])
-        self.project = Project()
-        self.project.new(self.proj_folder)
+        try:
+            with Project.create(self.proj_folder) as self.project:
+                self.populate_project()
+        except Exception as error:
+            self.error = str(error)
+        finally:
+            self.signal.emit(["finished"])
+
+    def populate_project(self):
         self.signal.emit(["update", 1, "Project created"])
 
         # Add the required extra fields to the link layer
@@ -44,13 +52,11 @@ class CreatesTranspoNetProcedure(WorkerThread):
         self.signal.emit(["update", 5, self.tr("Renumbering nodes layer")])
         self.renumber_nodes()
 
-        self.signal.emit(["finished"])
-
     # Adds the non-standard fields to a layer
     def additional_fields_to_layers(self, table, layer, layer_fields):
         fields = layer.dataProvider().fields()
 
-        data = self.project.network.links if table == "links" else self.project.network.nodes
+        data = self.project.tables.links if table == "links" else self.project.tables.nodes
 
         existing_fields = data.data.columns.tolist()
 
@@ -64,10 +70,8 @@ class CreatesTranspoNetProcedure(WorkerThread):
                 field_type = "INTEGER" if "integer" in field.typeName() else "REAL"
             data.fields.add(f, "Field automatically added during project creation from layers", field_type)
 
-        data.refresh_fields()
-
     def renumber_nodes(self):
-        nodes = self.project.network.nodes.data
+        nodes = self.project.tables.nodes.data
         nodes = nodes[["node_id", "geometry"]]
         nodes.columns = ["nid", "geometry"]
 
@@ -90,7 +94,7 @@ class CreatesTranspoNetProcedure(WorkerThread):
 
         sql_id = "UPDATE nodes SET node_id=? WHERE node_id=?;"
 
-        with self.project.db_connection_spatial as conn:
+        with self.project.db_connection as conn:
             conn.executemany(sql_values, gdf.iloc[:, 1:].to_records(index=False))
             conn.executemany(sql_id, gdf.iloc[:, :1].join(gdf.iloc[:, -1:]).to_records(index=False))
 
@@ -129,32 +133,27 @@ class CreatesTranspoNetProcedure(WorkerThread):
 
         gdf = gdf[columns]
 
-        with self.project.db_connection_spatial as conn:
+        with self.project.db_connection as conn:
             conn.executemany(sql, gdf.to_records(index=False))
 
     def __add_linktypes_and_modes(self, all_link_types, all_modes):
         # We check if all modes exist
-        modes = self.project.network.modes
-        current_modes = list(modes.all_modes().keys())
-        all_modes = [x for x in all_modes if x not in current_modes]
-        for md in all_modes:
-            new_mode = modes.new(md)
-            new_mode.mode_name = md
-            new_mode.description = "Mode automatically added during project creation from layers"
-            modes.add(new_mode)
-            new_mode.save()
-            logger.info(f"{new_mode.description} --> ({md})")
+        modes = self.project.tables.modes
+        for mode_id in sorted(set(all_modes) - {mode.mode_id for mode in modes}):
+            modes.insert(
+                mode_id=mode_id,
+                mode_name=mode_id,
+                description="Mode automatically added during project creation from layers",
+            )
 
-        # We check if all link types exist
-        link_types = self.project.network.link_types
-        current_lt = [lt.link_type for lt in link_types.all_types().values()]
-        letters = [x for x in list(ascii_letters) if x not in link_types.all_types().keys()]
-        all_link_types = [lt for lt in all_link_types if lt not in current_lt]
-        logger.info(all_link_types)
-        for lt in all_link_types:
-            new_link_type = link_types.new(letters[0])
-            letters = letters[1:]
-            new_link_type.link_type = lt
-            new_link_type.description = "Link type automatically added during project creation from layers"
-            new_link_type.save()
-            logger.info(new_link_type.description + f" --> ({new_link_type.link_type})")
+        link_types = self.project.tables.link_types
+        missing = sorted(set(all_link_types) - {record.link_type for record in link_types})
+        available = link_types.available_ids(list(ascii_letters))
+        if len(missing) > len(available):
+            raise ValueError("No unused link type identifiers are available")
+        for name, identifier in zip(missing, available):
+            link_types.insert(
+                link_type_id=identifier,
+                link_type=name,
+                description="Link type automatically added during project creation from layers",
+            )

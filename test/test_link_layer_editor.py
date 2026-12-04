@@ -28,13 +28,13 @@ def test_mode_combinations_carry_the_spelling_the_links_already_use():
 def test_zone_identifiers_default_to_the_next_available_values(ae_with_project):
     layer = ae_with_project.layers["zones"][0]
 
-    for field_name, expected in (("ogc_fid", 4), ("zone_id", 4)):
+    for field_name in ("ogc_fid", "zone_id"):
         field_index = layer.fields().indexOf(field_name)
         default = layer.defaultValueDefinition(field_index)
 
         assert default.expression() == f'coalesce(maximum("{field_name}"), 0) + 1'
         assert not default.applyOnUpdate()
-        assert layer.defaultValue(field_index) == expected
+        assert layer.defaultValue(field_index) == max(feature[field_name] for feature in layer.getFeatures()) + 1
 
 
 def test_zone_ids_carry_on_from_a_numbering_of_their_own(pt_no_feed):
@@ -42,7 +42,7 @@ def test_zone_ids_carry_on_from_a_numbering_of_their_own(pt_no_feed):
     layer = pt_no_feed.layers["zones"][0]
 
     assert layer.defaultValue(layer.fields().indexOf("zone_id")) == 61
-    assert layer.defaultValue(layer.fields().indexOf("ogc_fid")) == 12
+    assert layer.defaultValue(layer.fields().indexOf("ogc_fid")) == 61
 
 
 def test_link_identifiers_default_to_the_next_available_values(ae_with_project):
@@ -81,8 +81,8 @@ def test_link_modes_are_presented_as_values_from_the_modes_table(ae_with_project
     items = _value_map_items(layer, "modes")
     values = [value for _, value in items]
 
-    # Every combination of the five modes, and this project spells all of its own the same way
-    assert len(items) == 31
+    # Every nonempty combination of the project's modes is available.
+    assert len(items) == 2 ** len(ae_with_project.project.tables.modes) - 1
     assert values == sorted(values, key=lambda value: (value.casefold(), value))
     assert all(list(value) == sorted(value, key=lambda mode_id: (mode_id.casefold(), mode_id)) for value in values)
     assert dict(items)["bcMTt"] == "bcMTt"

@@ -224,8 +224,7 @@ def test_create_empty_project_menu_opens_processing_result(ae, monkeypatch, tmp_
     from aequilibrae import Project
 
     folder = str(tmp_path / "empty")
-    project = Project()
-    project.new(folder)
+    project = Project.create(folder)
     project.close()
     calls = []
 

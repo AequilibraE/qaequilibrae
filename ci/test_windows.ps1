@@ -45,9 +45,9 @@ finally {
     Pop-Location
 }
 
-$aon = Get-ChildItem -Path (Join-Path $aeqPath "packages\aequilibrae\paths\cython") -Filter "AoN*.pyd" -ErrorAction SilentlyContinue
+$aon = Get-ChildItem -Path (Join-Path $aeqPath "packages\aequilibrae\routing\cython") -Filter "aon*.pyd" -ErrorAction SilentlyContinue
 if (-not $aon) {
-    throw "AequilibraE installed without its compiled extensions; import aequilibrae.paths will fail"
+    throw "AequilibraE installed without its compiled extensions; import aequilibrae.routing will fail"
 }
 
 # uv can resolve wheels for another interpreter. Verify the extension ABI before collection.
