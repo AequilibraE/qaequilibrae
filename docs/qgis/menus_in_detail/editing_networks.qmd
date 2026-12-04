@@ -9,7 +9,7 @@ Bla bla bla that we will talk about centroids, snapping to vertex and GIS tricks
 Editing an AequilibraE network is editing any other node and link layer in QGIS.
 Before doing so, however, take a look at the discussion of the network triggers
 behind the AequilibraE network, particularly the section on
-[network consistency behavior](https://www.aequilibrae.com/latest/python/modeling_with_aequilibrae/project_database/network.html#network-consistency-behaviour).
+[network consistency behavior](../../technical/network-consistency.qmd#network-consistency-behaviour).
 
 ## Snapping to node
 

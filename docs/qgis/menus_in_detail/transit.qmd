@@ -8,7 +8,7 @@ into its public transport database.
 ![](../images/transit/menu_transit.png){fig-alt="Transit widget menu" fig-align="center"}
 
 More details on the **public_transport.sqlite** are discussed on a 
-*per-table* basis in [AequilibraE's documentation](https://www.aequilibrae.com/latest/python/aequilibrae_project/transit_database/data_model/datamodel.html#project-tables), 
+*per-table* basis in [AequilibraE's documentation](../../technical/data-model/transit.qmd), 
 and we recommend understanding the role of each table before 
 setting an AequilibraE model you intend to use. If you don't know much about GTFS, we strongly encourage you to take
 a look at the documentation provided by [Mobility Data](https://gtfs.org/documentation/schedule/reference/).
@@ -130,7 +130,7 @@ you can check the outputs at the matrices folder.
 ### Transit assignment
 
 In this example, we'll perform the assignment for all day-long also for Coquimbo. This is a reproduction
-of an AequilibraE's [example](https://www.aequilibrae.com/latest/python/_auto_examples/public_transport/plot_public_transit_assignment.html#).
+of an AequilibraE's [example](../../python/examples/public_transport/public_transit_assignment.ipynb).
 
 Let's start the example selecting the default period at the periods table.
 

@@ -4,7 +4,7 @@ title: "AequilibraE Project"
 
 This page is dedicated to a practical implementation of the AequilibraE project. In case you
 are interested in better understanding its structure, please visit its 
-[documentation](aequilibrae_project)
+[documentation](../../technical/project-structure.qmd)
 webpage.
 
 The **AequilibraE > Project** menu opens projects, runs procedures, and manages scenarios.
@@ -63,7 +63,7 @@ panel, under the *Model Run* tab. When the run ends, a message is pushed to the 
 value the procedure returned is written to the *Messages* tab.
 
 To better understand the application of the run module, we encourage you to read about it at
-[the AequilibraE documentation](https://www.aequilibrae.com/latest/python/run_module.html).
+[the AequilibraE documentation](../../technical/run-module.qmd).
 
 ![](../images/project_procedures/run_module_dialog.png){fig-alt="run module dialog" fig-align="center"}
 
@@ -124,7 +124,7 @@ Click *Save to disk* to save a copy of the displayed log.
 
 Open **Project > Parameters** to view and edit the AequilibraE parameters file.
 Check the values before saving them for subsequent procedures.
-The Python documentation provides the parameter reference:
-[Parameters file](https://aequilibrae.com/latest/python/modeling_with_aequilibrae/parameter_file.html).
+The technical documentation describes each parameter:
+[Parameters file](../../technical/parameter-file.qmd).
 
 ![](../images/processing_provider/parameters_menu.png){fig-alt="Interactive project parameter editor" fig-align="center"}
