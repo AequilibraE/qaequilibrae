@@ -1,8 +1,71 @@
+import shutil
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
+from qgis.PyQt.QtWidgets import QMessageBox
 
 from qaequilibrae.modules.menu_actions.load_project_action import _project_root, _run_load_project_from_path
+from qaequilibrae.modules.menu_actions import upgrade_project
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_upgrade_opens_a_copy_without_changing_the_original(ae, sioux_falls_project_path, mocker, accept):
+    root = Path(sioux_falls_project_path)
+    scenario = root / "scenarios" / "old"
+    scenario.mkdir(parents=True)
+    source = scenario / "project_database.sqlite"
+    shutil.copy2(root / source.name, source)
+    with closing(sqlite3.connect(source)) as connection, connection:
+        connection.execute("DROP TABLE scenarios")
+        connection.execute("UPDATE migrations SET status='MISSING' WHERE id>=10")
+    original = source.read_bytes()
+    question = mocker.patch.object(
+        QMessageBox,
+        "question",
+        return_value=QMessageBox.StandardButton.Yes if accept else QMessageBox.StandardButton.No,
+    )
+
+    try:
+        _run_load_project_from_path(ae, root)
+        question.assert_called_once()
+        assert source.read_bytes() == original
+        copies = list(root.parent.glob(f"{root.name}-aeq2-*"))
+        if not accept:
+            assert ae.project is None
+            assert copies == []
+            return
+        assert len(copies) == 1
+        assert ae.project.project_base_path == copies[0]
+        with closing(sqlite3.connect(copies[0] / source.relative_to(root))) as connection:
+            assert connection.execute("SELECT status FROM migrations WHERE id>=10 ORDER BY id").fetchall() == [
+                ("APPLIED",),
+                ("APPLIED",),
+            ]
+            assert connection.execute("SELECT 1 FROM sqlite_master WHERE name='scenarios'").fetchone() is None
+    finally:
+        if ae.project is not None:
+            ae.run_close_project()
+
+
+def test_failed_upgrade_preserves_original_matrix(ae, sioux_falls_project_path, mocker):
+    root = Path(sioux_falls_project_path)
+    matrix = root / "matrices" / "demand.omx"
+    original = matrix.read_bytes()
+    mocker.patch.object(upgrade_project, "_needs_upgrade", return_value=True)
+    mocker.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes)
+    error = mocker.patch.object(ae, "iface_error_message")
+
+    def fail(folder, network, transit, *, is_child):
+        (folder / matrix.relative_to(root)).write_bytes(b"changed")
+        raise ValueError("Migration failed")
+
+    mocker.patch.object(upgrade_project, "_upgrade_scenario", side_effect=fail)
+    assert upgrade_project.prepare_project(ae, root) is None
+    assert matrix.read_bytes() == original
+    assert not list(root.parent.glob(f"{root.name}-aeq2-*"))
+    assert upgrade_project.MIGRATION_GUIDE in error.call_args.args[0]
 
 
 def test_failed_load_does_not_claim_project_is_open(ae, tmp_path, sioux_falls_project_path):

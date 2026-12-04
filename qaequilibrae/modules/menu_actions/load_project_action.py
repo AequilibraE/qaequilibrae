@@ -25,10 +25,14 @@ def _project_root(proj_path):
 def _run_load_project_from_path(qgis_project, proj_path):
     from aequilibrae import Project
 
+    from .upgrade_project import MIGRATION_GUIDE, prepare_project
+
     if proj_path is None or proj_path == "":
         return
 
-    proj_path = _project_root(proj_path)
+    proj_path = prepare_project(qgis_project, Path(_project_root(proj_path)))
+    if proj_path is None:
+        return
 
     qgis_project.contents = []
     try:
@@ -41,6 +45,11 @@ def _run_load_project_from_path(qgis_project, proj_path):
             return
         else:
             raise e
+    except RuntimeError as error:
+        qgis_project.iface_error_message(
+            f"{error}\n\nSee the AequilibraE 2 migration guide: {MIGRATION_GUIDE}", "Could not open the project"
+        )
+        return
 
     try:
         qgis_project.project = project
