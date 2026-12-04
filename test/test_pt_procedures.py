@@ -1,10 +1,11 @@
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
-from aequilibrae.transit import Transit
 
 from qaequilibrae.modules.transit_procedures.gtfs_feed import GTFSFeed
 from qaequilibrae.modules.transit_procedures.gtfs_importer import GTFSImporter
+from qaequilibrae.modules.transit_procedures.gtfs_import_runner import import_gtfs_feeds
 
 from .utilities import get_test_data_path
 
@@ -18,7 +19,7 @@ def test_add_new_feed(pt_no_feed, mocker):
     assert importer.label_3.text() == "Add transit table"
     assert importer.rdo_clear.text() == "Create new route system"
 
-    data = Transit(pt_no_feed.project)
+    data = pt_no_feed.project.scenario.create_transit_database()
     feed = GTFSFeed(pt_no_feed, data)
 
     assert feed.label.text() == "Route capacities"
@@ -31,6 +32,9 @@ def test_add_new_feed(pt_no_feed, mocker):
     feed.led_agency.setText("New agency")
     feed.led_description.setText("Adds new agency description")
     feed.service_calendar.setSelectedDate(datetime(2016, 4, 16))
+    for row in range(feed.tbl_capacities.rowCount()):
+        feed.tbl_capacities.item(row, 1).setText("22")
+        feed.tbl_capacities.item(row, 2).setText("47")
     feed.return_feed()
 
     importer.set_feed(feed.feed)
@@ -39,8 +43,30 @@ def test_add_new_feed(pt_no_feed, mocker):
 
     with pt_no_feed.project.transit_connection as conn:
         var = conn.execute("select count(agency_id) from agencies").fetchone()[0]
+        capacities = conn.execute("SELECT DISTINCT seated_capacity, total_capacity FROM routes").fetchall()
 
     assert var == 1
+    assert capacities == [(22, 47)]
+
+
+@pytest.mark.parametrize("empty", [True, False])
+def test_failed_overwrite_preserves_existing_feed(pt_project, empty):
+    project = pt_project.project
+    with project.transit_connection as conn:
+        before = conn.execute("SELECT * FROM agencies").fetchall()
+    assert before
+
+    def fail():
+        with project.transit_connection as conn:
+            assert conn.execute("SELECT COUNT(*) FROM agencies").fetchone()[0] == 0
+        raise ValueError("Import failed")
+
+    feeds = [] if empty else [SimpleNamespace(execute_import=fail)]
+    with pytest.raises(ValueError, match="Select at least one" if empty else "Import failed"):
+        import_gtfs_feeds(project, feeds, overwrite=True)
+
+    with project.transit_connection as conn:
+        assert conn.execute("SELECT * FROM agencies").fetchall() == before
 
 
 def test_gtfs_import_progress_uses_shared_bridge(pt_no_feed):
@@ -76,7 +102,7 @@ def test_add_other_feed(pt_project, set_agency, set_date, is_checked, mocker):
     assert importer.rdo_clear.text() == "Overwrite Routes"
     assert importer.rdo_keep.text() == "Add to Existing Routes"
 
-    data = Transit(pt_project.project)
+    data = pt_project.project.transit
     feed = GTFSFeed(pt_project, data)
 
     assert feed.label.text() == "Route capacities"

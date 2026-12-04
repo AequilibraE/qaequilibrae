@@ -1,7 +1,5 @@
-import numpy as np
 import pandas as pd
 import pytest
-from aequilibrae.transit import Transit
 from qgis.PyQt.QtCore import Qt, QTime
 from qgis.PyQt.QtWidgets import QDialog
 
@@ -12,12 +10,8 @@ from .utilities import create_matrix
 
 
 def create_dialog_with_matrix(project):
-    pth = project.project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), pth)
-
-    matrices = project.project.matrices
-    matrices.update_database()
-    matrices.reload()
+    model = project.project
+    create_matrix(model.road.build_network(modes="c").centroids, model.matrices.folder / "demand.omx")
 
     return TransitAssignDialog(project)
 
@@ -44,7 +38,7 @@ def test_assignment(qtbot, coquimbo_project):
     # Check the results table
     result = load_result_table(coquimbo_project.project, "pt_assignment")
     assert result.shape == (466, 2)
-    assert result.columns.tolist() == ["index", "pt_class_volume"]
+    assert result.columns.tolist() == ["index_level_0", "pt_class_volume"]
 
     # check if graph was saved
     with coquimbo_project.project.db_connection as conn:
@@ -83,15 +77,8 @@ def test_skimming(qtbot, coquimbo_project):
     qtbot.mouseClick(dialog.but_create, Qt.MouseButton.LeftButton)
 
     matrices = coquimbo_project.project.matrices
-    matrices.update_database()
-    mats = matrices.list()
-    selected_matrix = mats[mats["file_name"] == "selected_pt_skims.omx"]
-    assert not selected_matrix.empty, "Matrix with file_name 'selected_pt_skims.omx' not found."
-    assert selected_matrix.iloc[0]["file_name"] == "selected_pt_skims.omx"
-
-    mat = matrices.get_matrix("selected_pt_skims_omx")
-    assert mat.cores == 2
-    assert mat.names == ["boardings", "transfer_time"]
+    with matrices.get_matrix("selected_pt_skims.omx") as store:
+        assert set(store) == {"boardings", "transfer_time"}
 
 
 @pytest.fixture
@@ -115,7 +102,7 @@ def test_create_period(qtbot, coquimbo_project, mock_period):
     dialog = create_dialog_with_matrix(coquimbo_project)
     qtbot.mouseClick(dialog.but_add_period, Qt.MouseButton.LeftButton)
 
-    periods = dialog.project.network.periods
+    periods = dialog.project.tables.periods
     assert periods.data.shape[0] == 2
 
     dialog.tbl_periods.selectRow(1)
@@ -228,8 +215,7 @@ def test_no_graph(qtbot, coquimbo_project, mock_period):
 
 
 def test_no_graph_for_period(qtbot, coquimbo_project, mock_period):
-    # Save a graph in the project before
-    data = Transit(coquimbo_project.project)
+    data = coquimbo_project.project.transit
 
     graph = data.create_graph(
         with_outer_stop_transfers=False,
@@ -237,8 +223,6 @@ def test_no_graph_for_period(qtbot, coquimbo_project, mock_period):
         blocking_centroid_flows=False,
         connector_method="overlapping_regions",
     )
-
-    coquimbo_project.project.network.build_graphs()
     graph.create_line_geometry(method="connector project match", graph="c")
     data.save_graphs()
 
@@ -258,8 +242,7 @@ def test_no_graph_for_period(qtbot, coquimbo_project, mock_period):
 
 
 def test_reuse_graph_in_project(qtbot, coquimbo_project):
-    # Save a graph in the project before
-    data = Transit(coquimbo_project.project)
+    data = coquimbo_project.project.transit
 
     graph = data.create_graph(
         with_outer_stop_transfers=False,
@@ -267,8 +250,6 @@ def test_reuse_graph_in_project(qtbot, coquimbo_project):
         blocking_centroid_flows=False,
         connector_method="nearest_neighbour",
     )
-
-    coquimbo_project.project.network.build_graphs()
     graph.create_line_geometry(method="connector project match", graph="c")
     data.save_graphs()
 
@@ -288,4 +269,4 @@ def test_reuse_graph_in_project(qtbot, coquimbo_project):
     # Check the results table
     result = load_result_table(coquimbo_project.project, "pt_assignment")
     assert result.shape == (466, 2)
-    assert result.columns.tolist() == ["index", "pt_class_volume"]
+    assert result.columns.tolist() == ["index_level_0", "pt_class_volume"]

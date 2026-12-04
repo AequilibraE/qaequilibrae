@@ -15,7 +15,6 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QDate
 
-from aequilibrae.transit import Transit
 from qaequilibrae.modules.processing_provider.project_algorithm import ProjectAlgorithm
 from qaequilibrae.modules.common_tools import project_has_transit
 from qaequilibrae.modules.processing_provider.project import borrow_project
@@ -112,7 +111,7 @@ class AddGTFSFeedAlgorithm(ProjectAlgorithm):
                         self.tr("Project has no transit tables. Choose add transit table or create a route system.")
                     )
 
-                transit = Transit(project)
+                transit = project.scenario.create_transit_database()
                 feed = transit.new_gtfs_builder(agency="", file_path=feed_path)
                 date = selected_date.date()
                 available_dates = [QDate.fromString(value, "yyyy-MM-dd") for value in feed.dates_available()]
@@ -149,8 +148,9 @@ class AddGTFSFeedAlgorithm(ProjectAlgorithm):
                         raise QgsProcessingException(
                             self.tr("Each capacity entry must contain a non-negative [seated, total] pair.")
                         )
-                    feed.__capacities__ = capacities
-                    transit.default_capacities = capacities
+                    feed.set_capacities(
+                        {int(key) if key.isdecimal() else key: value for key, value in capacities.items()}
+                    )
                 feed.gtfs_data.agency.description = description
                 feed.gtfs_data.agency.agency = agency
                 if self.parameterAsBool(parameters, self.ALLOW_MAP_MATCH, context):
