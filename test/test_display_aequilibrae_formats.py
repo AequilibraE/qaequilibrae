@@ -37,7 +37,7 @@ def test_display_data_with_project(tmpdir, ae_with_project, mocker, path):
     dialog.export()
     dialog.exit_procedure()
 
-    assert np.sum(dialog.data_to_show.matrix["matrix"]) == 360600
+    assert np.sum(dialog.data_to_show["matrix"]) == 360600
     assert "matrix" in dialog.list_cores
     assert "taz" in dialog.list_indices
     assert dialog.error is None
@@ -61,7 +61,7 @@ def test_display_data_without_project(tmpdir, ae, mocker, path):
     dialog.export()
     dialog.exit_procedure()
 
-    assert np.sum(dialog.data_to_show.matrix["matrix"]) == 360600
+    assert np.sum(dialog.data_to_show["matrix"]) == 360600
     assert "matrix" in dialog.list_cores
     assert "taz" in dialog.list_indices
     assert dialog.error is None
@@ -96,13 +96,17 @@ def test_select_elements(ae_with_project, mocker, element):
     field_names = [field.name() for field in layer.fields()]
     assert "matrix_data" in field_names
 
-    metrics = [round(feat["matrix_data"], 0) for feat in layer.getFeatures()]
-    assert metrics == [0.0, 6.0, 4.0]
+    core = dialog.data_to_show[dialog.mat_list.currentText()]
 
-    # Simulate we're clicking directly to the layer
+    def mapped_values():
+        return {feat["zone_id"]: feat["matrix_data"] for feat in layer.getFeatures()}
+
+    def expected_values(position):
+        values = core[position, :] if element == "row" else core[:, position]
+        return dict(zip(dialog.indices, values, strict=True))
+
+    assert mapped_values() == expected_values(0)
+
+    # Simulate clicking a zone on the layer instead of selecting the table cell.
     layer.selectByExpression('"zone_id" = 3')
-
-    metrics2 = [round(feat["matrix_data"], 0) for feat in layer.getFeatures()]
-    assert metrics2 == [4.0, 10.0, 0.0]
-
-    assert metrics != metrics2
+    assert mapped_values() == expected_values(dialog.idx_mapping[3])

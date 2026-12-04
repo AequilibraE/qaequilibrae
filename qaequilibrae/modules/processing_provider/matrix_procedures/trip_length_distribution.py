@@ -38,40 +38,32 @@ class TripLengthDistribution(ProjectAlgorithm):
 
     def processAlgorithm(self, parameters, context, feedback):
         with ExitStack() as resources:
-            if self.PROJECT_FOLDER in parameters:
-                project = resources.enter_context(borrow_project(self.project_folder(parameters, context)))
-                matrices = project.matrices
-                mat_names = matrices.list()["name"].tolist()
-            else:
-                # Legacy direct callers inject a matrix manager and use enum indexes.
-                if not hasattr(self, "matrices") or not hasattr(self, "mat_names"):
-                    raise QgsProcessingException(self.tr("An AequilibraE project folder is required"))
-                matrices, mat_names = self.matrices, self.mat_names
+            project = resources.enter_context(borrow_project(self.project_folder(parameters, context)))
+            matrices = project.matrices
 
             selected = {}
             for kind in ("demand", "skim"):
-                name = parameters[f"{kind}_mat_name"]
-                matrix = matrices.get_matrix(mat_names[name] if isinstance(name, int) else str(name))
-                resources.callback(matrix.close)
+                file_name = self.parameterAsString(parameters, f"{kind}_mat_name", context)
+                if not file_name.endswith(".omx"):
+                    file_name += ".omx"
+                store = resources.enter_context(matrices.get_matrix(file_name))
                 core = parameters[f"{kind}_mat_core"]
-                if core not in matrix.names:
-                    feedback.reportError(
-                        f"{kind.title()} matrix core {core!r} not found in available cores: {matrix.names}"
-                    )
-                    return {"Output": f"Error: {kind.title()} matrix core {core!r} not found"}
-                matrix.computational_view([core])
-                feedback.pushInfo(f"Successfully set computational view for {kind} matrix")
-                selected[kind] = matrix
-            demand_matrix, skim_matrix = selected["demand"], selected["skim"]
+                if core not in store:
+                    raise QgsProcessingException(f"{kind.title()} matrix core {core!r} not found in {list(store)}")
+                selected[kind] = (store.index, store[core])
+            demand_index, demand = selected["demand"]
+            skim_index, skim = selected["skim"]
+            if not np.array_equal(demand_index, skim_index):
+                raise QgsProcessingException(self.tr("Demand and skim matrix zone indices must match"))
 
             figure, axis = plt.subplots()
             resources.callback(plt.close, figure)
-            zone_scale = floor(skim_matrix.index.shape[0] / 10)
-            bin_count = max(1, floor(log10(skim_matrix.matrix_view.shape[0]) * zone_scale))
+            zone_scale = floor(len(skim_index) / 10)
+            bin_count = max(2, floor(log10(len(skim_index)) * zone_scale))
             counts, bin_edges, _ = axis.hist(
-                np.nan_to_num(skim_matrix.matrix_view.flatten(), nan=0),
+                np.nan_to_num(skim.ravel(), nan=0),
                 bins=bin_count,
-                weights=np.nan_to_num(demand_matrix.matrix_view.flatten()),
+                weights=np.nan_to_num(demand.ravel()),
                 density=False,
                 facecolor="#146DB3",
                 alpha=0.75,

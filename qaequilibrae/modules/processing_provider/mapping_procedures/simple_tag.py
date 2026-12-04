@@ -158,7 +158,7 @@ class SimpleTag(ProcessingAlgorithm):
 
     OPERATION_LABELS = ("Closest", "Enclosed", "Touching")
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.SOURCE, self.tr("Source layer"), types=[Qgis.ProcessingSourceType.VectorAnyGeometry]
@@ -208,7 +208,7 @@ class SimpleTag(ProcessingAlgorithm):
         )
 
     def processAlgorithm(
-        self, parameters: dict[str, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
+        self, parameters: dict[str | None, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
     ) -> dict[str, Any]:
         # GUI adapters use original feature IDs to apply only matched values in place.
         self.matches: dict[int, Any] = {}

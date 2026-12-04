@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 from qgis.core import QgsProject, QgsProcessingContext, QgsProcessingFeedback
 
+from pathlib import Path
+
 from qaequilibrae.modules.gis.desire_lines_dialog import DesireLinesDialog
 from qaequilibrae.modules.gis.desire_lines_procedure import DesireLinesProcedure
 from qaequilibrae.modules.processing_provider.mapping_procedures.delaunay_network import DelaunayNetwork
@@ -19,14 +21,14 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
     # Create desirelines
     dialog = DesireLinesDialog(ae_with_project)
     dialog.zone_id_field.setCurrentText("node_id")
-    dialog.cob_matrices.setCurrentText("demand")
-    dialog.set_matrix()
-    dialog.matrix.computational_view()
-    matrix_path = dialog.matrix.file_path
-    if in_memory:
-        original = dialog.matrix
-        dialog.matrix = original.copy(memory_only=True)
-        original.close()
+    matrix_path = Path(ae_with_project.project.project_base_path) / "matrices" / "demand.omx"
+    with ae_with_project.project.matrices.get_matrix("demand.omx") as store:
+        matrix = store.subset(list(store)) if in_memory else store
+        check_desirelines(dialog, ae_with_project, matrix, matrix_path, line_layer, is_delaunay, mocker)
+
+
+def check_desirelines(dialog, ae_with_project, matrix, matrix_path, line_layer, is_delaunay, mocker):
+    dialog.matrix = matrix
     dialog.radio_delaunay.setChecked(is_delaunay)
     dialog.radio_desire.setChecked(not is_delaunay)
     dialog.worker_thread = DesireLinesProcedure(
@@ -35,10 +37,8 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
 
     algorithm_type = DelaunayNetwork if is_delaunay else DesireLines
     processing = mocker.spy(algorithm_type, "processAlgorithm")
-    close = mocker.spy(dialog.matrix, "close")
     dialog.worker_thread.doWork()
     processing.assert_called_once()
-    close.assert_not_called()
     dialog.job_finished_from_thread()
     dialog.close()
 
@@ -57,7 +57,7 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
         "NODES" if is_delaunay else "ZONES": QgsProject.instance().mapLayersByName("nodes")[0],
         "NODE_ID_FIELD" if is_delaunay else "ZONE_ID_FIELD": "node_id",
         "MATRIX_PATH": str(matrix_path),
-        "MATRIX_CORES": ",".join(dialog.matrix.view_names),
+        "MATRIX_CORES": ",".join(matrix),
         "BLOCK_CENTROID_FLOWS": False,
         "OUTPUT": "TEMPORARY_OUTPUT",
     }
@@ -70,7 +70,7 @@ def test_desirelines(ae_with_project, is_delaunay, in_memory, mocker):
         directed = {}
         for feature in output.getFeatures():
             a, b = feature[a_field], feature[b_field]
-            for core in dialog.matrix.view_names:
+            for core in matrix:
                 directed[a, b, core] = feature[f"{core}_{suffixes[0]}"]
                 directed[b, a, core] = feature[f"{core}_{suffixes[1]}"]
         return directed

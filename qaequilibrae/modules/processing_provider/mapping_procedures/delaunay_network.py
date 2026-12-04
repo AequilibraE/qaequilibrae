@@ -64,26 +64,32 @@ def compute_delaunay_network(
     if matrix is None:
         return dataframe
 
-    from aequilibrae.paths import Graph, TrafficAssignment, TrafficClass
+    from aequilibrae.routing import Network
+    from aequilibrae.traffic import TrafficAssignment, TrafficClass
+    from aequilibrae.traffic.vdf import bpr
 
-    graph = Graph()
-    graph.mode = "delaunay"
-    graph.network = dataframe[["link_id", "direction", "a_node", "b_node", "distance"]].copy()
-    graph.network["capacity"] = 1.0
-    graph.prepare_graph(np.asarray(sorted(nodes), dtype=np.int64))
-    graph.set_blocked_centroid_flows(block_centroid_flows)
-
-    traffic_class = TrafficClass("delaunay", graph, matrix)
-    assignment = TrafficAssignment()
-    assignment.set_classes([traffic_class])
-    assignment.set_time_field("distance")
-    assignment.set_capacity_field("capacity")
-    assignment.set_vdf("BPR")
-    assignment.set_vdf_parameters({"alpha": 0, "beta": 1.0})
-    assignment.set_algorithm("all-or-nothing")
+    if set(matrix.index) != nodes.keys():
+        raise ValueError("Matrix IDs must match node IDs")
+    network = Network(dataframe.drop(columns="geometry").assign(capacity=1.0), centroids=matrix.index)
+    traffic_class = TrafficClass(
+        name="delaunay",
+        mode="d",
+        cost="distance",
+        demand=matrix,
+        graph_options={"block_centroid_flows": block_centroid_flows},
+    )
+    assignment = TrafficAssignment(
+        network=network,
+        classes=[traffic_class],
+        time_field="distance",
+        capacity_field="capacity",
+        algorithm="all-or-nothing",
+        vdf=bpr,
+        name_mapping={"alpha": 0.0, "beta": 1.0},
+    )
     assignment.execute()
 
-    flow_columns = [field for core in matrix.view_names for field in (f"{core}_ab", f"{core}_ba", f"{core}_tot")]
+    flow_columns = [field for core in matrix for field in (f"{core}_ab", f"{core}_ba", f"{core}_tot")]
     flows = assignment.results()[flow_columns]
     return dataframe.join(flows, on="link_id")
 
@@ -104,7 +110,7 @@ class DelaunayNetwork(ProcessingAlgorithm):
     BLOCK_CENTROID_FLOWS = "BLOCK_CENTROID_FLOWS"
     matrix: Any | None = None
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.NODES, self.tr("Node or centroid layer"), types=[Qgis.ProcessingSourceType.VectorAnyGeometry]
@@ -139,7 +145,7 @@ class DelaunayNetwork(ProcessingAlgorithm):
         )
 
     def processAlgorithm(
-        self, parameters: dict[str, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
+        self, parameters: dict[str | None, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
     ) -> dict[str, Any]:
         feedback = feedback or QgsProcessingFeedback()
         source = self.parameterAsSource(parameters, self.NODES, context)

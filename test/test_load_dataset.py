@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 import pytest
 import qgis
@@ -22,7 +24,13 @@ def test_load_dialog(ae_with_project, method, folder_path, timeoutDetector):
         dialog.load_fields_to_combo_boxes()
         dialog.cob_data_layer.setCurrentText("synthetic_future_vector")
 
-        out_name = f"{folder_path}/synthetic_future_vector.{method}"
+        folder = Path(folder_path)
+        folder.mkdir(exist_ok=True)
+        out_name = str(folder / f"synthetic_future_vector.{method}")
+        if method == "csv":
+            df.to_csv(out_name, index=False)
+        else:
+            df.to_parquet(out_name, index=False)
         dialog.load_with_file_name(out_name)
 
         assert dialog.worker_thread is None
