@@ -1,0 +1,10 @@
+---
+title: "AequilibraE for QGIS"
+search: false
+toc: false
+include-in-header:
+  text: |
+    <meta http-equiv="refresh" content="0; url=qgis/index.html">
+---
+
+Redirecting to [AequilibraE for QGIS documentation](qgis/index.qmd).

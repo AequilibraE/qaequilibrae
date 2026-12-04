@@ -1,0 +1,90 @@
+---
+title: "Support & Sponsors"
+---
+
+## Support
+
+AequilibraE is developed by a small but dedicated team of professionals with limited funding.
+
+### Paid support
+
+Paid support for AequilibraE is offered by Outer Loop Consulting, an Australia-based consulting company,
+with support available in English, Portuguese, German & Spanish.
+
+All support is offered in prepaid packages of a minimum of 10h of consulting by phone, e-mail or Microsoft Teams
+at a fixed rate of USD 150/h.
+
+To acquire a paid support package for AequilibraE, please e-mail aequilibrae@outerloop.io
+
+### Free support
+
+There are two mechanisms to obtain free support that also allow you to check whether your question was
+already asked in the past, with the first option being the most often used as of December/2023:
+
+1. Joining the [AequilibraE Google Group](https://groups.google.com/forum/#!forum/aequilibrae)
+   and sending your question there.
+2. Posting your question to [GIS StackOverflow](https://gis.stackexchange.com/) using the `#aequilibrae` tag;
+
+Please note that all questions and answers in both forums are public.
+
+When sending your question, be as specific as possible, providing screenshots, details on the QGIS version, and
+as much detail as you can!
+
+
+## Sponsors {#sponsors}
+
+Sponsoring AequilibraE's maintenance and new features is the best way to guarantee that the bugs you need
+fixed and the features your projects require are incorporated quickly into the software. Please contact
+aequilibrae@outerloop.io for sponsoring opportunities.
+
+```{=html}
+<table class="table">
+  <thead>
+    <tr>
+      <th colspan="2">Maintenance Sponsors</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>2024</td>
+      <td><a href="https://www.ademe.fr" target="_blank" rel="noopener">ADEME</a></td>
+    </tr>
+    <tr>
+      <td>2023</td>
+      <td><a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a> - <a href="https://lafabriquedesmobilites.fr/" target="_blank" rel="noopener">La Fabrique des Mobilités</a> - <a href="https://www.egis.fr/" target="_blank" rel="noopener">EGIS France</a></td>
+    </tr>
+    <tr>
+      <td>2022</td>
+      <td><a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a></td>
+    </tr>
+    <tr>
+      <td>2021</td>
+      <td><a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a></td>
+    </tr>
+    <tr>
+      <td>2016</td>
+      <td><a href="https://www.ipea.gov.br" target="_blank" rel="noopener">Instituto de Pesquisa Econômica Aplicada</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<table class="table">
+  <thead>
+    <tr>
+      <th colspan="2">Feature Sponsors</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td rowspan="3">2023</td>
+      <td>GTFS import - <a href="https://lafabriquedesmobilites.fr/" target="_blank" rel="noopener">La Fabrique des Mobilités</a></td>
+    </tr>
+    <tr>
+      <td>Transit assignment - <a href="https://www.egis.fr/" target="_blank" rel="noopener">EGIS France</a></td>
+    </tr>
+    <tr>
+      <td>Select Link Analysis - <a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a></td>
+    </tr>
+  </tbody>
+</table>
+```

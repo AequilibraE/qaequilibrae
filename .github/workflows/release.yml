@@ -72,10 +72,12 @@ jobs:
         AWS_REGION: 'us-east-1'   # optional: defaults to us-east-1
         DEST_DIR: 'develop/qgis/version_history/'
 
-    - name: Copy file to DOCS
+    - name: Prepare plugin repository files
       if: ${{ (github.ref == 'refs/heads/develop') && (github.event_name == 'push')}}
       run: |
-        cp qaequilibrae*.zip docs/source/_static/qaequilibrae.zip
+        mkdir -p build/plugin_repo
+        cp qaequilibrae*.zip build/plugin_repo/qaequilibrae.zip
+        cp ci/plugin.xml build/plugin_repo/plugin.xml
 
     - name: Upload ZIP to DEVELOP
       if: ${{ (github.ref == 'refs/heads/develop') && (github.event_name == 'push')}}
@@ -87,7 +89,7 @@ jobs:
         AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         AWS_REGION: 'us-east-1'   # optional: defaults to us-east-1
-        SOURCE_DIR: 'docs/source/_static/'
+        SOURCE_DIR: 'build/plugin_repo/'
         DEST_DIR: 'develop/qgis/_static/'
 
     - name: Release plugin in QGIS

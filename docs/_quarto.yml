@@ -1,0 +1,86 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "index.qmd"
+    - "qgis/**/*.qmd"
+
+website:
+  title: "AequilibraE for QGIS"
+  repo-url: https://github.com/AequilibraE/qaequilibrae
+  search:
+    location: navbar
+    type: overlay
+  page-navigation: true
+  navbar:
+    title: "AequilibraE"
+    left:
+      - text: "QGIS"
+        href: qgis/index.qmd
+    right:
+      - icon: github
+        href: https://github.com/AequilibraE/qaequilibrae
+        aria-label: GitHub
+  sidebar:
+    - id: qgis
+      title: "AequilibraE for QGIS"
+      style: docked
+      contents:
+        - text: "Overview"
+          href: qgis/index.qmd
+        - qgis/getting_started.qmd
+        - qgis/macos_installation.qmd
+        - section: "Menus in Detail"
+          href: qgis/menus_in_detail.qmd
+          contents:
+            - qgis/menus_in_detail/project.qmd
+            - section: "Model building"
+              href: qgis/menus_in_detail/model_building.qmd
+              contents:
+                - qgis/menus_in_detail/network_preparation.qmd
+                - qgis/menus_in_detail/editing_networks.qmd
+            - qgis/menus_in_detail/data.qmd
+            - qgis/menus_in_detail/routing.qmd
+            - qgis/menus_in_detail/trip_distribution.qmd
+            - qgis/menus_in_detail/path_computation.qmd
+            - qgis/menus_in_detail/traffic_assignment.qmd
+            - qgis/menus_in_detail/route_choice.qmd
+            - qgis/menus_in_detail/transit.qmd
+            - qgis/menus_in_detail/mapping_tools.qmd
+            - qgis/menus_in_detail/options.qmd
+        - qgis/processing_provider.qmd
+        - qgis/faqs.qmd
+        - section: "Development"
+          contents:
+            - qgis/development/softwaredevelopment.qmd
+            - qgis/development/i18n.qmd
+            - qgis/development/support.qmd
+            - qgis/development/citation.qmd
+  page-footer:
+    left: "© 2026 AequilibraE developers · a product of [Outer Loop Consulting](https://www.outerloop.io)"
+    right:
+      - text: "GitHub"
+        href: https://github.com/AequilibraE/qaequilibrae
+      - text: "QGIS plugin"
+        href: https://plugins.qgis.org/plugins/qaequilibrae/
+
+filters:
+  - aequilibrae
+
+format:
+  html:
+    grid:
+      sidebar-width: 375px
+    respect-user-color-scheme: true
+    theme:
+      light: theme/light.scss
+      dark: theme/dark.scss
+    css:
+      - theme/tokens.css
+      - theme/components.css
+    highlight-style:
+      light: theme/highlight-light.theme
+      dark: theme/highlight-dark.theme
+    toc: true
+    code-copy: true
+    link-external-newwindow: true

@@ -1,0 +1,76 @@
+---
+title: "Plugin internationalization (i18n)"
+---
+
+In this section, we briefly explain how you can set up your Transifex account and start contributing to QAquilibraE
+translation.
+
+## Creating account
+
+To translate QAequilibraE's QGIS plugin, we use Transifex, a web-based platform that
+hosts translations. Before joining our project, you must create an account. Direct yourself
+to [Transifex login page](https://app.transifex.com/signin/?next=/home/) and follow the
+instructions. The process is straightforward and does not take a lot of time.
+
+After creating your account, direct yourself to [team's page](https://explore.transifex.com/aequilibrae/qaequilibrae/) and request your
+access to the project. Approving your request might take a couple of days (we are a small team of
+developers!), so don't worry.
+
+![](../images/development/tx_project_1.png){fig-alt="ask-to-join-tx-project" fig-align="center" width="1250px"}
+
+You'll be redirected to this page to enter your translation languages of preference.
+
+![](../images/development/tx_project_2.png){fig-alt="select-tx-pref-languages" fig-align="center" width="1250px"}
+
+As soon as your request is approved, you can log in again into Transifex and begin translating.
+
+![](../images/development/tx_project_3.png){fig-alt="tx-waiting-for-approval" fig-align="center" width="1250px"}
+
+## Translating into your language
+
+Your project screen should look like the one in the figure below. If you feel comfortable translating into any of these idioms, just drag your cursor to the right side of each translatable idiom and click on the **Translate** button. 
+
+![](../images/development/tx_project_4.png){fig-alt="tx-project-page" fig-align="center" width="1250px"}
+
+You'll be redirected to a new page.
+
+![](../images/development/tx_project_6.png){fig-alt="tx-project-page" fig-align="center" width="1250px"}
+
+You can check the translation status in the left column (*Text*), where the green buttons indicate
+that there is an existing translation for that string. You can insert their
+translation in the box and save it for all strings. If your string happens to appear multiple times,
+Transifex will give you translation suggestions, that can match whatever you want to translate.
+This can spare you some time.
+
+When you finish your work, direct yourself to the **Unreviewed** field, to check
+all strings you have translated. Here's your opportunity to look out for typos or incorrect translations.
+
+For more information, we strongly encourage you to check Transifex official documentation in their
+website.
+
+## Suggesting a new translation language
+
+If your language is unavailable and you want to contribute, you can request it directly to
+the AequilibraE Team! In your project screen, look for the **Request a language** button on the page.
+
+![](../images/development/tx_project_7.png){fig-alt="tx-request-language" fig-align="center" width="1250px"}
+
+Select your language and create a request. As soon as possible, we'll approve the creation of the
+language, and you can start translating!
+
+![](../images/development/tx_project_5.png){fig-alt="tx-request-a-language" fig-align="center" width="479px"}
+
+## Translation tips!
+
+Last but not least, here are some recommendations for translation, many of them borrowed / adapted from 
+[QGIS documentation](https://docs.qgis.org/3.34/en/docs/documentation_guidelines/do_translations.html#summary-rules-for-translation).
+
+1. Be aware to use exactly the same (number of) special characters of the source text such as `` ` ``, ``` `` ```,
+   `*`, `**`, `::`, `{}`. These contribute to the cosmetics of the information provided.
+
+2. Do not begin nor end the text hold by special characters or tags with a space
+
+3. Do not end the translated strings with a new paragraph, otherwise the text will not be translated during the HTML
+   generation.
+
+4. Prefer using `format` over `f`-strings.

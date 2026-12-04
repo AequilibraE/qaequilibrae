@@ -1,7 +1,0 @@
-sphinx
-pydata-sphinx-theme
-sphinx-gallery
-sphinx-design
-sphinx-panels
-sphinx-subfigure
-sphinx-copybutton
