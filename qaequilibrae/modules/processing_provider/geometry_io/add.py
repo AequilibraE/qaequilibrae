@@ -9,7 +9,7 @@ from qgis.core import (
 
 from ..project import open_project
 from ..project_algorithm import ProjectAlgorithm
-from .common import copy_record_attributes, ignored_input_fields, project_table, source_rows
+from .common import record_attributes, ignored_input_fields, project_table, source_rows
 
 
 class AddProjectLayer(ProjectAlgorithm):
@@ -39,15 +39,8 @@ class AddProjectLayer(ProjectAlgorithm):
         rows = source_rows(source)
         project_folder = self.project_folder(parameters, context)
         with open_project(project_folder) as project:
-            if self.table_name == "zones":
-                with project.db_connection as connection:
-                    has_zoning = connection.execute(
-                        "select exists(select 1 from sqlite_master where type='table' and name='zones')"
-                    ).fetchone()[0]
-                if not has_zoning:
-                    # Older projects can be created without a zoning table. The API
-                    # creates it lazily when the first zoning record is added.
-                    project.zoning.create_zoning_layer()
+            if self.table_name == "zones" and not project.tables.zones.has_zones:
+                project.tables.zones.create_zones_table()
             added = 0
             table = project_table(project, self.table_name)
             ignored_fields = ignored_input_fields(self.table_name, self.id_field, adding=True)
@@ -57,20 +50,14 @@ class AddProjectLayer(ProjectAlgorithm):
                 identifier = row.get(self.id_field) if self.id_field else None
                 if self.id_field and identifier is None:
                     raise QgsProcessingException(self.tr(f"The input is missing {self.id_field}"))
-                record_id = int(identifier) if identifier is not None else None
+                values = record_attributes(table, row, ignored_fields, skip_nulls=True)
+                if self.id_field and identifier is not None:
+                    values[self.id_field] = int(identifier)
                 if self.table_name == "nodes":
-                    record = table.new_centroid(record_id)
-                elif self.table_name == "zones":
-                    record = table.new(record_id)
-                else:
-                    record = table.new()
-                if self.table_name == "nodes" and row.get("is_centroid") is None:
-                    record.is_centroid = 0
-                copy_record_attributes(record, table, row, ignored_fields, skip_nulls=True)
+                    values.setdefault("is_centroid", 0)
                 if row["geometry"] is None:
                     raise QgsProcessingException(self.tr(f"Feature {identifier} has no geometry"))
-                record.geometry = row["geometry"]
-                record.save()
+                table.insert(geometry=row["geometry"], **values)
                 added += 1
         feedback.pushInfo(self.tr(f"Added {added} {self.table_name}"))
         return {"ADDED": added}

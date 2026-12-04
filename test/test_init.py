@@ -14,9 +14,9 @@ import configparser
 import os
 
 import pytest
-from aequilibrae.context import get_logger
+from logging import getLogger
 
-LOGGER = get_logger()
+LOGGER = getLogger("aequilibrae")
 
 
 @pytest.mark.parametrize("expectation", ["name", "description", "qgisMinimumVersion", "email", "author"])

@@ -1,7 +1,6 @@
 from os.path import dirname, join
 
 import yaml
-from aequilibrae.parameters import Parameters
 from qgis.PyQt import QtWidgets, uic
 from qgis.PyQt.Qsci import QsciLexerYAML, QsciScintilla
 from qgis.PyQt.QtGui import QFont
@@ -17,8 +16,7 @@ class ParameterDialog(QtWidgets.QDialog, FORM_CLASS):
         self.qgis_project = qgis_project
         self.setupUi(self)
 
-        self.p = Parameters()
-        self.path = self.p.file
+        self.p = qgis_project.project.project_parameters
         self.default_values = self.p._default
         self.parameter_values = self.p.parameters
         self.current_data = None
@@ -94,9 +92,9 @@ class ParameterDialog(QtWidgets.QDialog, FORM_CLASS):
     def save_new_parameters(self):
         self.validate_data()
         if not self.error:
-            stream = open(self.path, "w")
-            yaml.dump(self.current_data, stream, default_flow_style=False)
-            stream.close()
+            self.p.parameters = self.current_data
+            self.p.write_back()
+            self.parameter_values = self.p.parameters
             self.but_close.setText(self.tr("Close"))
 
     def load_default_data(self):

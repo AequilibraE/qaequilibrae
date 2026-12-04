@@ -3,7 +3,7 @@ from os.path import join
 from types import SimpleNamespace
 
 import pytest
-from aequilibrae.project import Project
+from aequilibrae import Project
 from qgis.PyQt.QtCore import Qt
 from qgis.core import QgsRectangle
 
@@ -179,8 +179,7 @@ def test_panel_shows_the_imported_model(dialog, folder_path, patch_report_dialog
     Without this the plugin reports a model as open while the panel holds no scenario and no
     layer to load, so there is no way of getting the network on the screen.
     """
-    project = Project()
-    project.new(folder_path)
+    project = Project.create(folder_path)
 
     # Standing in for an import that has just succeeded, so the test does not hit the network
     dialog.output_path.setText(folder_path)
@@ -248,10 +247,9 @@ def test_choose_place(dialog, qtbot, folder_path, patch_report_dialog):
     assert dialog.log_view.toPlainText().strip()
     assert "project_database.sqlite" in listdir(folder_path)
 
-    project = Project()
-    project.open(folder_path)
-    assert project.network.count_links() > 0
-    assert project.network.count_nodes() > 0
+    project = Project(folder_path)
+    assert project.tables.count_links() > 0
+    assert project.tables.count_nodes() > 0
 
 
 @pytest.mark.skip(reason="Temporarily disabled: depends on the external Overpass service")
@@ -267,10 +265,9 @@ def test_select_canvas_area(dialog, qtbot, folder_path, patch_report_dialog):
     assert dialog.log_view.toPlainText().strip()
     assert "project_database.sqlite" in listdir(folder_path)
 
-    project = Project()
-    project.open(folder_path)
-    assert project.network.count_links() > 0
-    assert project.network.count_nodes() > 0
+    project = Project(folder_path)
+    assert project.tables.count_links() > 0
+    assert project.tables.count_nodes() > 0
 
 
 @pytest.mark.skip(reason="Temporarily disabled: depends on the external Overpass service")

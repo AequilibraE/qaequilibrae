@@ -1,7 +1,6 @@
 from time import monotonic
 
-from aequilibrae.project import Project
-from aequilibrae.project.network.osm.place_getter import placegetter
+from aequilibrae import Project
 from aequilibrae.utils.interface.worker_thread import WorkerThread
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from shapely.geometry import box
@@ -30,38 +29,23 @@ class ProjectFromOSMProcedure(WorkerThread):
 
     def doWork(self):
         try:
-            bbox = self.__area_to_download()
-            if bbox is None:
-                return
-
             self.signal.emit(["set_text", self.tr("Creating project")])
-            self.project = Project()
-            self.project.new(self.output_path)
+            self.project = Project.create(self.output_path)
+            self.project.tables.signal.connect(self.relay_progress, Qt.ConnectionType.DirectConnection)
+            if self.bbox is not None:
+                self.report.append(reporter("Chose to download network for canvas area"))
+                self.project.tables.importer.osm(model_area=box(*self.bbox))
+            else:
+                self.report.append(reporter("Chose to download network for place"))
+                self.project.tables.importer.osm(place_name=self.place_name)
 
-            self.project.network.signal.connect(self.relay_progress, Qt.ConnectionType.DirectConnection)
-            self.project.network.create_from_osm(box(*bbox))
-
-            self.report.append(reporter(f"{self.project.network.count_links():,} links generated"))
-            self.report.append(reporter(f"{self.project.network.count_nodes():,} nodes generated"))
+            self.report.append(reporter(f"{self.project.tables.count_links():,} links generated"))
+            self.report.append(reporter(f"{self.project.tables.count_nodes():,} nodes generated"))
         except Exception as e:
             # The dialog is the only one who can talk to the user, so we hand the failure over to it
             self.error = str(e) or e.__class__.__name__
         finally:
             self.signal.emit(["finished"])
-
-    def __area_to_download(self):
-        if self.bbox is not None:
-            self.report.append(reporter("Chose to download network for canvas area"))
-            return self.bbox
-
-        self.report.append(reporter("Chose to download network for place"))
-        self.signal.emit(["set_text", self.tr("Establishing area for download")])
-
-        bbox, report = placegetter(self.place_name)
-        self.report.extend(report)
-        if bbox is None:
-            self.error = self.tr("We could not find a reference for place name") + f' "{self.place_name}"'
-        return bbox
 
     def relay_progress(self, val):
         """Relays the progress AequilibraE reports for the download and build stages as our own"""

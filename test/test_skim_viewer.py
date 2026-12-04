@@ -44,8 +44,8 @@ def test_parameter_changed(ae_with_project, qtbot, timeoutDetector, qgis_iface):
 
     dialog = SkimViewerDialog(ae_with_project)
 
-    dialog.cob_minimizing.setCurrentIndex(8)
-    dialog.cob_skim.setCurrentIndex(8)
+    dialog.cob_minimizing.setCurrentText("free_flow_time")
+    dialog.cob_skim.setCurrentText("free_flow_time")
     dialog.line_start_id.setText("1")
 
     qtbot.mouseClick(dialog.but_plot, Qt.MouseButton.LeftButton)
@@ -77,23 +77,22 @@ def test_parameter_changed(ae_with_project, qtbot, timeoutDetector, qgis_iface):
     assert result1 != result2
 
     # Change the skimming field
-    dialog.cob_skim.setCurrentIndex(4)
+    dialog.cob_skim.setCurrentText("distance")
 
     result3 = [f.attributes()[-1] for f in lyr.getFeatures()]
 
-    # Check if the displayed values are the same
-    # both free_flow_time and distance fields have the same values, thus it cannot change.
-    assert result2 == result3
+    # The network stores distance separately from free-flow time.
+    assert result2 != result3
 
     # but we can check if the cob_skim variable is not the same
     current_skim = dialog.cob_skim.currentText()
     assert start_skim != current_skim
 
     # Change the cost field
-    dialog.cob_minimizing.setCurrentIndex(4)
+    dialog.cob_minimizing.setCurrentText("distance")
 
     result4 = [f.attributes()[-1] for f in lyr.getFeatures()]
-    assert result3 == result4
+    assert all(new <= old for old, new in zip(result3, result4, strict=True))
 
     current_cost = dialog.cob_minimizing.currentText()
     assert start_cost != current_cost

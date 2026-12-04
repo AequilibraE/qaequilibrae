@@ -73,8 +73,7 @@ def compute_shortest_path(
 ) -> ShortestPathResult:
     """Compute the lowest-cost path from a tabular AequilibraE network."""
     import numpy as np
-    from aequilibrae.paths import Graph
-    from aequilibrae.paths.results import PathResults
+    from aequilibrae.routing import Network
 
     mode = mode.strip()
     cost_field = cost_field.lower()
@@ -82,33 +81,32 @@ def compute_shortest_path(
         raise ShortestPathError("A mode is required")
 
     mode_network = _network_for_mode(network, mode, cost_field)
-    if centroid_node_ids is None:
-        centroids = np.asarray([mode_network["a_node"].iloc[0]], dtype=np.int64)
-    else:
+    centroids = None
+    if centroid_node_ids is not None:
         centroids = np.asarray(tuple(centroid_node_ids), dtype=np.int64)
         if not centroids.size:
             raise ShortestPathError("At least one centroid node is required when centroid flows are blocked")
 
-    graph = Graph()
-    graph.network = mode_network
-    graph.prepare_graph(centroids)
+    routing_network = Network(mode_network, centroids=centroids)
+    graph = routing_network.build_graph(mode, cost_field, block_centroid_flows=centroids is not None)
+    costs = routing_network.field_values(cost_field)
+    excluded = tuple(excluded_link_ids)
+    if excluded:
+        graph.set_costs(np.where(np.isin(routing_network.link_ids, excluded), np.inf, costs))
 
-    excluded_link_ids = list(excluded_link_ids)
-    if excluded_link_ids:
-        graph.exclude_links(excluded_link_ids)
-
-    graph.set_graph(cost_field)
-    graph.set_skimming([cost_field])
-    graph.set_blocked_centroid_flows(centroid_node_ids is not None)
-
-    results = PathResults()
-    results.prepare(graph)
-    results.compute_path(from_node, to_node)
-
-    if results.path is None:
+    results = graph.compute_path(from_node, to_node)
+    path = results.get_network_links()
+    path_nodes = results.path_nodes
+    if path is None or path_nodes is None:
         raise ShortestPathError(f"No path between {from_node} and {to_node}")
 
-    return ShortestPathResult(_path_segments(results, graph, cost_field))
+    cost_by_link = dict(zip(zip(routing_network.link_ids, routing_network.directions), costs))
+    return ShortestPathResult(
+        tuple(
+            PathSegment(int(link), int(a), int(b), int(direction), float(cost_by_link[link, direction]))
+            for link, direction, a, b in zip(*path, path_nodes[:-1], path_nodes[1:], strict=True)
+        )
+    )
 
 
 def _network_for_mode(network, mode, cost_field):
@@ -128,33 +126,6 @@ def _network_for_mode(network, mode, cost_field):
     directional_costs = [field for field in (f"{cost_field}_ab", f"{cost_field}_ba") if field in network.columns]
     columns = ["link_id", "a_node", "b_node", "direction", cost_field, *directional_costs]
     return make_writable_network_dataframe(network[columns])
-
-
-def _path_segments(results, graph, cost_field) -> tuple[PathSegment, ...]:
-    """Translate AequilibraE's internal node positions back to model IDs."""
-    path = tuple(zip(results.path, results.path_link_directions, strict=True))
-    path_keys = {int(link_id) * int(direction) for link_id, direction in path}
-    records = {}
-    for _, record in graph.graph.iterrows():
-        key = int(record["link_id"]) * int(record["direction"])
-        if key in path_keys:
-            records[key] = record
-
-    segments = []
-    for link_id, direction in path:
-        record = records.get(int(link_id) * int(direction))
-        if record is None:
-            raise ShortestPathError(f"Could not find directed link {link_id} in the routing graph")
-        segments.append(
-            PathSegment(
-                link_id=int(record["link_id"]),
-                a_node=int(graph.all_nodes[int(record["a_node"])]),
-                b_node=int(graph.all_nodes[int(record["b_node"])]),
-                direction=int(record["direction"]),
-                cost=float(record[cost_field]),
-            )
-        )
-    return tuple(segments)
 
 
 class ShortestPath(ProcessingAlgorithm):
@@ -312,7 +283,7 @@ class ShortestPath(ProcessingAlgorithm):
             raise ShortestPathError("The nodes layer requires node_id and is_centroid fields")
 
         centroids = []
-        for feature in nodes.getFeatures():
+        for feature in cast(Iterable[QgsFeature], nodes.getFeatures()):
             if feature.attribute(centroid_index) in (True, 1, "1"):
                 centroids.append(feature.attribute(node_id_index))
         return tuple(centroids)

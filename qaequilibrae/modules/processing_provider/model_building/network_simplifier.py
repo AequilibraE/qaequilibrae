@@ -34,47 +34,31 @@ class NetworkSimplifier(ProjectAlgorithm):
 
     def _simplify(self, project, project_folder, feedback, network_simplifier):
         feedback.pushInfo("Checking centroids")
-        nodes = project.network.nodes
+        nodes = project.tables.nodes
         centroid_count = nodes.data.query("is_centroid == 1").shape[0]
         feedback.pushInfo(str(centroid_count))
 
         if centroid_count == 0:
             feedback.pushInfo("Creating arbitrary centroid")
             arbitrary_node = nodes.data["node_id"][0]
-            temporary_centroid = nodes.get(arbitrary_node)
-            temporary_centroid.is_centroid = 1
-            temporary_centroid.save()
-
-        # TODO: Check whether mode "c" is appropriate for every project.
-        mode = "c"
+            nodes.update(arbitrary_node, is_centroid=1)
 
         feedback.pushInfo("Setting graph for computation")
-        network = project.network
-        network.build_graphs(modes=[mode])
+        try:
+            graph = project.road.build_graph("c", "distance", compact=True, block_centroid_flows=False)
+        finally:
+            if centroid_count == 0:
+                nodes.update(arbitrary_node, is_centroid=0)
 
-        graph = network.graphs[mode]
-        graph.set_graph("distance")
-        graph.set_skimming("distance")
-        graph.set_blocked_centroid_flows(False)
+        links_before = project.tables.links.data.shape[0]
+        nodes_before = project.tables.nodes.data.shape[0]
 
-        feedback.pushInfo(str(graph.network))
-
-        if centroid_count == 0:
-            feedback.pushInfo("Revert nodes as centroids")
-            temporary_centroid.is_centroid = 0
-            temporary_centroid.save()
-
-        links_before = project.network.links.data.shape[0]
-        nodes_before = project.network.nodes.data.shape[0]
-
-        simplifier = network_simplifier()
+        simplifier = network_simplifier(project=project)
         feedback.pushInfo("Simplify network")
         simplifier.simplify(graph)
-        feedback.pushInfo("Saving network")
-        simplifier.rebuild_network()
 
-        links_after = project.network.links.data.shape[0]
-        nodes_after = project.network.nodes.data.shape[0]
+        links_after = project.tables.links.data.shape[0]
+        nodes_after = project.tables.nodes.data.shape[0]
 
         feedback.pushInfo(f"Project closed in {project_folder}")
 

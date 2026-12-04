@@ -15,9 +15,7 @@ def test_import_impedance_matrix(ae_with_project, qtbot):
 
     qtbot.mouseClick(dialog.do_dist_matrix, Qt.MouseButton.LeftButton)
 
+    assert dialog.error is None, dialog.error
     matrices = dialog.project.matrices
-    all_matrices = matrices.list()
-    assert "imped_matrix_car" in all_matrices["name"].tolist()
-
-    num_cores = all_matrices[all_matrices["name"] == "imped_matrix_car"]["cores"].values[0]
-    assert num_cores == 2
+    with matrices.get_matrix("imped_matrix_car.omx") as store:
+        assert len(store) == 2

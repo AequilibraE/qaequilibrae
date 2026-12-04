@@ -1,7 +1,7 @@
 from os.path import isdir, dirname, join
 from pathlib import Path
 
-from aequilibrae.utils.create_example import create_example
+from aequilibrae.examples import create_example
 from qgis.PyQt import QtWidgets, uic
 from qgis.PyQt.QtWidgets import QGridLayout, QPushButton, QLineEdit, QComboBox, QLabel, QVBoxLayout, QWidget
 

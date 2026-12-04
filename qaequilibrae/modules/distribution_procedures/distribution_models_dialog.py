@@ -8,7 +8,6 @@ import pandas as pd
 import qgis
 from aequilibrae.distribution import SyntheticGravityModel
 from aequilibrae.distribution.synthetic_gravity_model import valid_functions
-from aequilibrae.matrix import AequilibraeMatrix
 from qgis.PyQt.QtWidgets import QTableWidgetItem, QComboBox, QDoubleSpinBox, QAbstractItemView
 from qgis.core import (
     QgsApplication,
@@ -235,9 +234,8 @@ class DistributionModelsDialog(BaseDialog):
                         cob_dest.addItem(f)
             else:
                 file_name = self.matrices.at[cob_orig.currentIndex(), "file_name"]
-                mat = AequilibraeMatrix()
-                mat.load(self.project.project_base_path / "matrices" / file_name)
-                cob_dest.addItems(mat.names)
+                with self.project.matrices.get_matrix(file_name) as store:
+                    cob_dest.addItems(list(store))
 
     def load_comboboxes(self, list_to_load, data_cob):
         data_cob.clear()

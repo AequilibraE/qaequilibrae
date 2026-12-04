@@ -60,15 +60,13 @@ def vectors_from_source(source: Any, index_field: str, row_field: str, column_fi
 
 @contextmanager
 def load_matrix_core(project: Any, matrix_name: str, core_name: str) -> Iterator[Any]:
-    """Load one matrix core and close the matrix on every exit path."""
+    """Load one matrix core into memory."""
     if not core_name.strip():
         raise QgsProcessingException("A matrix core is required")
-    matrix = project.matrices.get_matrix(matrix_name.strip())
-    try:
-        matrix.computational_view([core_name.strip()])
-        yield matrix
-    finally:
-        matrix.close()
+    file_name = matrix_name.strip()
+    if not file_name.endswith(".omx"):
+        file_name += ".omx"
+    yield project.matrices.get_matrix(file_name, subset=[core_name.strip()])
 
 
 def push_report(feedback: Any, report: list[str] | dict[str, Any] | None) -> None:

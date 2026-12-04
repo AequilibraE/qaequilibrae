@@ -53,10 +53,9 @@ def test_network_skimming_registers_the_matrix_in_the_project(sf_project):
 
     from aequilibrae import Project
 
-    project = Project()
-    project.open(project_path)
+    project = Project(project_path)
     try:
-        assert "processing_skims" in project.matrices.list()["name"].tolist()
+        assert "processing_skims.omx" in project.matrices.list().index
     finally:
         project.close()
     assert outputs[NetworkSkimming.OUTPUT_MATRIX_FOLDER]
@@ -141,10 +140,10 @@ def test_network_skimming_gives_the_project_record_a_description(sf_project):
 
     from aequilibrae import Project
 
-    project = Project()
-    project.open(project_path)
+    project = Project(project_path)
     try:
-        record = project.matrices.get_record("processing_skims")
+        record = project.matrices.list().loc["processing_skims.omx"]
         assert record.procedure == "Network skimming"
+        assert record.description == "Network skims for mode c"
     finally:
         project.close()

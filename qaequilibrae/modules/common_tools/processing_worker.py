@@ -3,6 +3,8 @@
 from qgis.PyQt.QtCore import QThread, pyqtSignal
 from qgis.core import QgsProcessingFeedback
 
+from qaequilibrae.modules.processing_provider.project import open_project
+
 
 class _DialogFeedback(QgsProcessingFeedback):
     message = pyqtSignal(str)
@@ -29,7 +31,12 @@ class ProcessingWorker(QThread):
         super().__init__(parent)
         self.runner = runner
         self.parameters = parameters
+        from aequilibrae import Project
+
         self.project = project
+        self.project_location = (
+            (project.root_scenario.base_path, project.scenario.name) if isinstance(project, Project) else None
+        )
         self.options = options
         self.error = None
         self.result = None
@@ -43,6 +50,11 @@ class ProcessingWorker(QThread):
             feedback = _DialogFeedback(lambda: self.cancel_requested)
             feedback.message.connect(self.message.emit)
             feedback.progressChanged.connect(self.progress.emit)
-            self.result = self.runner(self.parameters, project=self.project, feedback=feedback, **self.options)
+            if self.project_location is None:
+                self.result = self.runner(self.parameters, project=self.project, feedback=feedback, **self.options)
+            else:
+                folder, scenario = self.project_location
+                with open_project(folder, scenario=scenario) as project:
+                    self.result = self.runner(self.parameters, project=project, feedback=feedback, **self.options)
         except Exception as error:
             self.error = str(error)

@@ -1,1 +1,1 @@
-aequilibrae==1.7.0
+aequilibrae[create]==2.0.0rc2

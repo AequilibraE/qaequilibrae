@@ -1,6 +1,5 @@
 from os import listdir
 
-import numpy as np
 import pandas as pd
 import pytest
 from qgis.PyQt.QtCore import Qt
@@ -71,27 +70,21 @@ def test_invalid_single_route_node_does_not_crash(sf_project):
 
 
 def test_execute_single_dialog(coquimbo_project, qtbot):
-    project = coquimbo_project.project
-    project.network.build_graphs(modes=["c"])
-
-    graph = project.network.graphs["c"]
-    graph.network = graph.network.assign(__utility__=graph.network.distance * 0.011)
-    graph.prepare_graph(graph.centroids)
-    graph.set_graph("__utility__")
-    graph.set_blocked_centroid_flows(False)
-
     params = {
-        "algorithm": "bfsle",
         "matrix": 1.0,
         "node_from": "77011",
         "node_to": "74089",
-        "kwargs": {
-            "max_routes": 3,
-            "beta": 1.1,
+        "configuration": {
+            "algorithm": "bfsle",
+            "mode": "c",
+            "utility_fields": [(0.011, "distance")],
+            "excluded_links": [],
+            "block_centroid_flows": False,
+            "kwargs": {"max_routes": 3, "beta": 1.1},
         },
     }
 
-    dialog = ExecuteSingleDialog(coquimbo_project, graph, coquimbo_project.layers["links"][0], params)
+    dialog = ExecuteSingleDialog(coquimbo_project, None, coquimbo_project.layers["links"][0], params)
     dialog.debouncer.delay_ms = 100
     dialog.node_from.clear()
     qtbot.mouseClick(dialog.node_from, Qt.MouseButton.LeftButton)
@@ -130,7 +123,7 @@ def test_assign_and_save(sf_project, qtbot, save):
     dialog.chb_check_centroids.setChecked(False)
 
     dialog.chb_save_choice_set.setChecked(save)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
     dialog.ln_rc_output.setText("route_choice")
     qtbot.mouseClick(dialog.but_perform_assig, Qt.MouseButton.LeftButton)
 
@@ -156,7 +149,7 @@ def test_dialog_assignment_matches_processing(sf_project, qtbot):
     dialog.cob_net_field.setCurrentText("distance")
     dialog.ln_parameter.setText("0.01")
     qtbot.mouseClick(dialog.but_add_to_cost, Qt.MouseButton.LeftButton)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
     dialog.ln_rc_output.setText("dialog_route_choice")
     dialog.job = "assign"
     dialog._validate_inputs()
@@ -182,9 +175,6 @@ def test_dialog_assignment_matches_processing(sf_project, qtbot):
 
 def test_build_and_save(ae_with_project, qtbot):
     dialog = RouteChoiceDialog(ae_with_project)
-
-    dialog.matrices.reload()
-    dialog.list_matrices()
 
     # Choice set generation
     dialog.max_routes.setText("3")
@@ -215,12 +205,8 @@ def test_build_and_save(ae_with_project, qtbot):
 
 
 def create_dialog_with_matrix(project):
-    pth = project.project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), pth)
-
-    matrices = project.project.matrices
-    matrices.update_database()
-    matrices.reload()
+    model = project.project
+    create_matrix(model.road.build_network(modes="c").centroids, model.matrices.folder / "demand.omx")
 
     return RouteChoiceDialog(project)
 
@@ -233,9 +219,6 @@ def test_sub_area_analysis(coquimbo_project, qtbot):
     exp = '"zone_id" IN (29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 49, 50, 51, 52, 57, 58, 59, 60)'
     zones = dialog.qgis_project.layers["zones"][0]
     zones.selectByExpression(exp)
-
-    dialog.matrices.reload()
-    dialog.list_matrices()
 
     # Choice set generation
     dialog.max_routes.setText("3")
@@ -258,7 +241,7 @@ def test_sub_area_analysis(coquimbo_project, qtbot):
 
     # Execute workflow
     dialog.chb_save_choice_set.setChecked(True)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
     dialog.ln_rc_output.setText("route_choice_for_subarea")
     qtbot.mouseClick(dialog.but_perform_assig, Qt.MouseButton.LeftButton)
 
@@ -272,9 +255,6 @@ def test_sub_area_analysis(coquimbo_project, qtbot):
 
 def test_select_link_analysis(coquimbo_project, qtbot):
     dialog = create_dialog_with_matrix(coquimbo_project)
-
-    dialog.matrices.reload()
-    dialog.list_matrices()
 
     # Choice set generation
     dialog.max_routes.setText("3")
@@ -310,10 +290,10 @@ def test_select_link_analysis(coquimbo_project, qtbot):
 
     # Execute workflow
     dialog.chb_save_choice_set.setChecked(True)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
     qtbot.mouseClick(dialog.but_perform_assig, Qt.MouseButton.LeftButton)
 
-    matrices = listdir(dialog.project.matrices.fldr)
+    matrices = listdir(dialog.project.matrices.folder)
     assert "select_link_analysis.omx" in matrices
 
     with coquimbo_project.project.results_connection as conn:
@@ -325,7 +305,7 @@ def _dialog_with_graph(project, qtbot):
     dialog = RouteChoiceDialog(project)
 
     dialog.cob_net_field.setCurrentText("free_flow_time")
-    dialog.ln_parameter.setText("-0.01")
+    dialog.ln_parameter.setText("0.01")
     qtbot.mouseClick(dialog.but_add_to_cost, Qt.MouseButton.LeftButton)
 
     dialog.chb_check_centroids.setChecked(False)
@@ -337,19 +317,15 @@ def _dialog_with_graph(project, qtbot):
 def test_network_fix_is_picked_up_when_dialog_reopens(sf_project, qtbot):
     """Route choice on bad link data must work once the data is fixed.
 
-    Graphs are cached in the project and outlive the dialog, so a stale one used to make
-    the very same run fail on every reopen until the project itself was closed.
+    Building a fresh graph must pick up the corrected cost without reopening the project.
     """
     project = sf_project.project
 
     with project.db_connection as conn:
         conn.execute("UPDATE links SET free_flow_time = NULL WHERE link_id = 1")
 
-    dialog, graph = _dialog_with_graph(sf_project, qtbot)
-
-    assert pd.isna(graph.graph["free_flow_time"]).any()
-
-    dialog.close()
+    with pytest.raises(ValueError, match="cannot contain NaN"):
+        _dialog_with_graph(sf_project, qtbot)
 
     # The user fixes the network and opens the dialog again, without closing the project
     with project.db_connection as conn:
@@ -357,7 +333,7 @@ def test_network_fix_is_picked_up_when_dialog_reopens(sf_project, qtbot):
 
     dialog, graph = _dialog_with_graph(sf_project, qtbot)
 
-    assert not pd.isna(graph.graph["free_flow_time"]).any()
+    assert not pd.isna(graph.cost).any()
 
     dialog.close()
 
@@ -478,10 +454,10 @@ def test_max_depth(coquimbo_project, par, error):
 @pytest.mark.parametrize(
     "par,error",
     [
-        ("", "Probability cutoff needs to be a positive float value"),
-        ("abc", "Probability cutoff needs to be a positive float value"),
-        ("1.3", "Probability cutoff assumes values between 0.0 and 1.0"),
-        ("-0.5", "Probability cutoff needs to be a positive float value"),
+        ("", "Enter a route cost multiplier"),
+        ("abc", "Enter a route cost multiplier"),
+        ("0.3", "Enter a multiplier of at least 1, or 0 to disable the cutoff"),
+        ("-0.5", "Enter a route cost multiplier"),
     ],
 )
 def test_cutoff(coquimbo_project, par, error):

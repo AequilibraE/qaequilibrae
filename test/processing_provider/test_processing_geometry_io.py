@@ -21,20 +21,18 @@ from qaequilibrae.modules.processing_provider.project_algorithm import ProjectAl
 
 
 def _project_data(project_path, table_name):
-    project = Project()
-    project.open(project_path)
+    project = Project(project_path)
     try:
-        data = project.zoning.data if table_name == "zones" else getattr(project.network, table_name).data
+        data = getattr(project.tables, table_name).data
         return data.copy()
     finally:
         project.close()
 
 
 def _record_attributes(project_path, table_name, identifier, fields):
-    project = Project()
-    project.open(project_path)
+    project = Project(project_path)
     try:
-        table = project.zoning if table_name == "zones" else getattr(project.network, table_name)
+        table = getattr(project.tables, table_name)
         record = table.get(identifier)
         return {field: getattr(record, field) for field in fields}
     finally:
@@ -149,7 +147,7 @@ def test_add_nodes_without_links_are_cleaned_up(sioux_falls_project_path, source
         },
     )
 
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ValueError, match="no record"):
         _record_attributes(sioux_falls_project_path, "nodes", 9998, ["is_centroid"])
 
 
@@ -281,10 +279,9 @@ def test_add_link_type(sioux_falls_project_path):
     )
 
     assert results["LINK_TYPE_ID"] == "q"
-    project = Project()
-    project.open(sioux_falls_project_path)
+    project = Project(sioux_falls_project_path)
     try:
-        link_type = project.network.link_types.all_types()["q"]
+        link_type = {link_type.link_type_id: link_type for link_type in project.tables.link_types}["q"]
         assert (link_type.link_type, link_type.description, link_type.lanes, link_type.lane_capacity) == (
             "arterial",
             "arterial streets",
@@ -312,10 +309,9 @@ def test_add_mode(sioux_falls_project_path):
     )
 
     assert results["MODE_ID"] == "q"
-    project = Project()
-    project.open(sioux_falls_project_path)
+    project = Project(sioux_falls_project_path)
     try:
-        mode = project.network.modes.all_modes()["q"]
+        mode = {mode.mode_id: mode for mode in project.tables.modes}["q"]
         assert (mode.mode_name, mode.description, mode.pce, mode.vot, mode.ppv) == ("scooter", "scooters", 1.2, 20, 1.5)
     finally:
         project.close()

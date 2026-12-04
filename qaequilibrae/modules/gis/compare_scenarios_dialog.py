@@ -262,7 +262,7 @@ class CompareScenariosDialog(BaseDialog):
         # Load base scenario data
         if v1 != self.__init_scenario:
             self.qgis_project.project.use_scenario(v1)
-        base_links = self.qgis_project.project.network.links.data
+        base_links = self.qgis_project.project.tables.links.data
         base_links = base_links[columns]
         base_lyr_result = load_result_table(self.qgis_project.project, v3)
         base_cols = ["link_id"] + base_fields
@@ -270,7 +270,7 @@ class CompareScenariosDialog(BaseDialog):
         # Load alternative scenario data
         if v1 != v2:
             self.qgis_project.project.use_scenario(v2)
-        alter_links = self.qgis_project.project.network.links.data
+        alter_links = self.qgis_project.project.tables.links.data
         alter_links = alter_links[columns]
         alter_lyr_result = load_result_table(self.qgis_project.project, v4)
         alter_cols = ["link_id"] + alter_fields

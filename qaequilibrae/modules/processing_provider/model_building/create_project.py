@@ -18,7 +18,7 @@ from qgis.core import (
 
 from qaequilibrae.modules.network.node_numbering import reserve_node_ids_for_centroids
 
-from ..geometry_io.common import copy_record_attributes, ignored_input_fields, source_rows
+from ..geometry_io.common import record_attributes, ignored_input_fields, source_rows
 from ..project_algorithm import ProcessingAlgorithm
 
 
@@ -30,13 +30,11 @@ def new_project(folder):
     if Path(folder).exists():
         raise QgsProcessingException("The output project folder must not exist")
     active = get_active_project(must_exist=False)
-    project = Project()
     try:
-        project.new(folder)
-        reserve_node_ids_for_centroids(project)
-        yield project
+        with Project.create(folder) as project:
+            reserve_node_ids_for_centroids(project)
+            yield project
     finally:
-        project.close()
         activate_project(active)
 
 
@@ -107,20 +105,17 @@ class CreateProjectFromLinkLayer(ProcessingAlgorithm):
             return {}
         output = self.parameterAsString(parameters, "OUTPUT", context)
         with new_project(output) as project:
-            for identifier in sorted(mode_ids - set(project.network.modes.all_modes())):
-                mode = project.network.modes.new(identifier)
-                mode.mode_name = identifier
-                project.network.modes.add(mode)
-            types = project.network.link_types
-            missing_types = type_names - {value.link_type for value in types.all_types().values()}
-            free_ids = [letter for letter in ascii_letters if letter not in types.all_types()]
+            modes = project.tables.modes
+            for identifier in sorted(mode_ids - {mode.mode_id for mode in modes}):
+                modes.insert(mode_id=identifier, mode_name=identifier)
+            types = project.tables.link_types
+            missing_types = type_names - {value.link_type for value in types}
+            free_ids = types.available_ids(list(ascii_letters))
             if len(missing_types) > len(free_ids):
                 raise QgsProcessingException(self.tr("No unused link type identifiers are available"))
             for name, identifier in zip(sorted(missing_types), free_ids):
-                link_type = types.new(identifier)
-                link_type.link_type = name
-                link_type.save()
-            links = project.network.links
+                types.insert(link_type_id=identifier, link_type=name)
+            links = project.tables.links
             existing_fields = set(links.data.columns)
             for field in extra_fields:
                 name = field.name().lower()
@@ -134,22 +129,20 @@ class CreateProjectFromLinkLayer(ProcessingAlgorithm):
                 links.fields.add(
                     "source_id", "Link identifier from the source layer", kind if field.isNumeric() else "TEXT"
                 )
-            links.refresh_fields()
             for index, row in enumerate(rows):
                 if feedback.isCanceled():
                     break
-                link = links.new()
-                if copy_fields:
-                    copy_record_attributes(link, links, row, ignored, skip_nulls=True)
-                link.direction = int(row[fields["DIRECTION"]])
-                link.modes = row[fields["MODES"]]
-                link.link_type = row[fields["LINK_TYPE"]]
+                values = record_attributes(links, row, ignored, skip_nulls=True) if copy_fields else {}
                 if fields["SOURCE_ID"]:
-                    link.source_id = row[fields["SOURCE_ID"]]
-                link.geometry = row["geometry"]
-                link.save()
+                    values["source_id"] = row[fields["SOURCE_ID"]]
+                links.insert(
+                    direction=int(row[fields["DIRECTION"]]),
+                    modes=row[fields["MODES"]],
+                    link_type=row[fields["LINK_TYPE"]],
+                    geometry=row["geometry"],
+                    **values,
+                )
                 feedback.setProgress(100 * (index + 1) / len(rows))
-            links.fields.save()
         return {"OUTPUT": output}
 
     def shortHelpString(self):
@@ -200,7 +193,7 @@ class CreateProjectFromOSM(ProcessingAlgorithm):
         output = self.parameterAsString(parameters, "OUTPUT", context)
         with new_project(output) as project:
             feedback.pushInfo(self.tr("Downloading and building the OSM network"))
-            project.network.create_from_osm(model_area=area, place_name=place or None, modes=modes)
+            project.tables.importer.osm(model_area=area, place_name=place or None, modes=modes)
             # The OSM importer restores the library's triggers during its build.
             reserve_node_ids_for_centroids(project)
         return {"OUTPUT": output}

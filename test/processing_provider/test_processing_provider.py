@@ -6,9 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 from aequilibrae import Project
-from aequilibrae.matrix import AequilibraeMatrix
+from aequilibrae.matrix import from_file
 from qaequilibrae.modules.matrix_procedures.load_result_table import load_result_table
-from aequilibrae.utils.create_example import create_example
+from aequilibrae.examples import create_example
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -122,28 +122,28 @@ def test_trip_end_parameters(algorithm_type):
 
 @pytest.mark.parametrize("failure", [None, "setup", "body"])
 @pytest.mark.parametrize("source", ["project", "file"])
-def test_processing_matrix_is_closed(mocker, failure, source):
-    project, matrix = mocker.Mock(), mocker.Mock()
-    project.matrices.get_matrix.return_value = matrix
-    mocker.patch("aequilibrae.matrix.AequilibraeMatrix", return_value=matrix)
-    matrix_context = (
-        load_matrix_core(project, "demand", "core") if source == "project" else open_matrix("matrix.omx", "core")
-    )
+def test_processing_loads_an_in_memory_subset(mocker, failure, source):
+    project = mocker.Mock()
+    matrix = {"core": np.zeros((1, 1))}
+    loader = project.matrices.get_matrix if source == "project" else mocker.patch("aequilibrae.matrix.from_file")
+    loader.return_value = matrix
     if failure == "setup":
-        matrix.computational_view.side_effect = ValueError("missing core")
+        loader.side_effect = ValueError("missing core")
+    matrix_context = (
+        load_matrix_core(project, "demand.omx", "core") if source == "project" else open_matrix("matrix.omx", "core")
+    )
     with pytest.raises(ValueError) if failure else nullcontext():
         with matrix_context as loaded:
             assert loaded is matrix
             if failure == "body":
                 raise ValueError("computation failed")
-    matrix.close.assert_called_once()
+    assert loader.call_args.kwargs == {"subset": ["core"]}
 
 
 def test_processing_transit_assignment(coquimbo_project):
     matrix_path = coquimbo_project.project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), str(matrix_path))
-    coquimbo_project.project.matrices.update_database()
-    coquimbo_project.project.matrices.reload()
+    matrix_path.parent.mkdir(exist_ok=True)
+    create_matrix(coquimbo_project.project.road.build_network(modes="c").centroids, matrix_path)
 
     algorithm = TransitAssignmentAlgorithm()
     algorithm.initAlgorithm()
@@ -154,7 +154,7 @@ def test_processing_transit_assignment(coquimbo_project):
         algorithm.ACTION: 1,
         algorithm.PERIOD_ID: 1,
         algorithm.USE_SAVED_GRAPH: False,
-        algorithm.MATRIX_NAME: "demand_omx",
+        algorithm.MATRIX_NAME: "demand",
         algorithm.MATRIX_CORE: "demand",
         algorithm.CLASS_NAME: "processing_pt",
         algorithm.RESULT_NAME: "processing_pt_assignment",
@@ -174,7 +174,7 @@ def test_processing_transit_assignment(coquimbo_project):
     assert result["result_name"] == "processing_pt_assignment"
     result_table = load_result_table(coquimbo_project.project, "processing_pt_assignment")
     assert result_table.shape == (468, 2)
-    assert result_table.columns.tolist() == ["index", "processing_pt_volume"]
+    assert result_table.columns.tolist() == ["index_level_0", "processing_pt_volume"]
 
 
 def test_processing_transit_skimming(coquimbo_project):
@@ -204,9 +204,8 @@ def test_processing_transit_skimming(coquimbo_project):
 
     assert succeeded, feedback.textLog()
     assert result["matrix"].endswith("processing_pt_skims.omx")
-    matrix = coquimbo_project.project.matrices.get_matrix("processing_pt_skims_omx")
-    assert matrix.cores == 2
-    assert matrix.names == ["boardings", "transfer_time"]
+    with coquimbo_project.project.matrices.get_matrix("processing_pt_skims.omx") as store:
+        assert set(store) == {"boardings", "transfer_time"}
 
 
 def test_processing_gtfs_import(pt_project):
@@ -220,6 +219,7 @@ def test_processing_gtfs_import(pt_project):
         algorithm.DATE: QDateTime(QDate(2016, 6, 17), QTime(0, 0)),
         algorithm.AGENCY: "Processing test agency",
         algorithm.DESCRIPTION: "Processing test feed",
+        algorithm.CAPACITIES: '{"3": [21, 46], "other": [21, 46]}',
         algorithm.OPTIONS: 0,
     }
 
@@ -229,7 +229,9 @@ def test_processing_gtfs_import(pt_project):
     assert result == {}
     with pt_project.project.transit_connection as connection:
         agencies = connection.execute("SELECT agency FROM agencies").fetchall()
+        capacities = connection.execute("SELECT DISTINCT seated_capacity, total_capacity FROM routes").fetchall()
     assert [agency[0] for agency in agencies] == ["Processing test agency"]
+    assert capacities == [(21, 46)]
 
 
 @pytest.mark.parametrize("entity, id_field", [(0, "route_id"), (1, "pattern_id"), (2, "stop_id"), (3, "zone_id")])
@@ -294,11 +296,10 @@ def test_add_links_from_layer(ae_with_project):
     _, succeeded = action.run(parameters, context, feedback)
     assert succeeded, feedback.textLog()
 
-    project = Project()
-    project.open(folder_path)
+    project = Project(folder_path)
 
-    assert project.network.count_links() == 81
-    assert project.network.count_nodes() == 28
+    assert project.tables.count_links() == 81
+    assert project.tables.count_nodes() == 28
 
 
 def test_shortest_path(ae_with_project):
@@ -380,13 +381,10 @@ def test_matrix_calc(folder_path):
     _ = action.run(parameters, context, feedback)
 
     assert isfile(parameters["file_path"])
-    mat = AequilibraeMatrix()
-    mat.load(parameters["file_path"])
-
-    info = mat.__dict__
-    assert info["names"] == [parameters["matrix_core"]]
-    assert info["zones"] == 24
-    assert np.sum(mat.get_matrix(parameters["matrix_core"])) > 0
+    mat = from_file(parameters["file_path"])
+    assert list(mat) == [parameters["matrix_core"]]
+    assert len(mat.index) == 24
+    assert np.sum(mat[parameters["matrix_core"]]) > 0
 
 
 def test_matrix_calc_rejects_a_result_that_is_not_a_matrix(folder_path):
@@ -412,43 +410,26 @@ def test_matrix_calc_rejects_a_result_that_is_not_a_matrix(folder_path):
 
 
 def test_trip_length_distribution(ae_with_project, folder_path):
-    matrices = ae_with_project.project.matrices
-    mat_names = matrices.list()["name"].tolist()
-
     parameters = {
-        "demand_mat_name": 3,
+        "PROJECT_FOLDER": str(ae_with_project.project.project_base_path),
+        "demand_mat_name": "demand.omx",
         "demand_mat_core": "matrix",
-        "skim_mat_name": 5,
+        "skim_mat_name": "TrafficAssignment_DP_X_car.omx",
         "skim_mat_core": "distance_blended",
         "file_path": join(folder_path, "my_file.png"),
     }
 
     action = TripLengthDistribution()
-    action.matrices = matrices
-    action.mat_names = mat_names
-
-    class DummyContext:
-        pass
-
-    class DummyFeedback:
-        def pushInfo(self, msg):
-            pass
-
-        def reportError(self, msg):
-            pass
-
-    context = DummyContext()
-    feedback = DummyFeedback()
-
-    _ = action.processAlgorithm(parameters, context, feedback)
+    action.initAlgorithm()
+    action.processAlgorithm(parameters, QgsProcessingContext(), QgsProcessingFeedback())
 
     assert isfile(parameters["file_path"])
 
 
 def test_collapse_links(folder_path):
     project = create_example(folder_path, "nauru")
-    links_before = project.network.count_links()
-    nodes_before = project.network.count_nodes()
+    links_before = project.tables.count_links()
+    nodes_before = project.tables.count_nodes()
     project.close()
 
     parameters = {"PROJECT_FOLDER": folder_path, "LINK_IDS": "903,1075"}
@@ -459,11 +440,10 @@ def test_collapse_links(folder_path):
 
     _ = action.run(parameters, context, feedback)
 
-    project = Project()
-    project.open(folder_path)
+    project = Project(folder_path)
 
-    assert project.network.count_links() < links_before
-    assert project.network.count_nodes() < nodes_before
+    assert project.tables.count_links() < links_before
+    assert project.tables.count_nodes() < nodes_before
 
 
 def test_create_empty_project_defaults_the_model_name():
@@ -506,13 +486,12 @@ def test_create_empty_project(no_menu_instance, tmp_path, pre_create_folder):
     assert isdir(project_folder)
     assert isfile(join(project_folder, "project_database.sqlite"))
 
-    project = Project()
-    project.open(project_folder)
+    project = Project(project_folder)
 
-    assert project.network.count_links() == 0
-    assert project.network.count_nodes() == 0
-    assert len(project.network.modes.all_modes()) > 0
-    assert len(project.network.link_types.all_types()) > 0
+    assert project.tables.count_links() == 0
+    assert project.tables.count_nodes() == 0
+    assert len({mode.mode_id: mode for mode in project.tables.modes}) > 0
+    assert len({link_type.link_type_id: link_type for link_type in project.tables.link_types}) > 0
 
     project.close()
 
@@ -578,8 +557,8 @@ def test_create_empty_project_with_unusable_model_name(tmp_path, model_name):
 
 def test_network_simplifier(folder_path):
     project = create_example(folder_path, "nauru")
-    links_before = project.network.count_links()
-    nodes_before = project.network.count_nodes()
+    links_before = project.tables.count_links()
+    nodes_before = project.tables.count_nodes()
     project.close()
 
     parameters = {"PROJECT_FOLDER": folder_path}
@@ -590,11 +569,10 @@ def test_network_simplifier(folder_path):
 
     _ = action.run(parameters, context, feedback)
 
-    project = Project()
-    project.open(folder_path)
+    project = Project(folder_path)
 
-    assert project.network.count_links() < links_before
-    assert project.network.count_nodes() < nodes_before
+    assert project.tables.count_links() < links_before
+    assert project.tables.count_nodes() < nodes_before
 
 
 def _synthetic_future_vector_layer():
@@ -639,7 +617,7 @@ def test_apply_gravity(ae_with_project, folder_path):
 
     parameters = {
         ApplyGravity.PROJECT_FOLDER: str(ae_with_project.project.project_base_path),
-        ApplyGravity.IMPEDANCE_MATRIX_NAME: "trafficassignment_dp_x_car_omx",
+        ApplyGravity.IMPEDANCE_MATRIX_NAME: "TrafficAssignment_DP_X_car.omx",
         ApplyGravity.IMPEDANCE_MATRIX_CORE: "free_flow_time_final",
         ApplyGravity.VECTOR_SOURCE: layer,
         ApplyGravity.INDEX_FIELD: "index",
@@ -669,7 +647,7 @@ def test_calibrate_gravity(sf_project_with_assignment, folder_path):
 
     parameters = {
         CalibrateGravity.PROJECT_FOLDER: str(sf_project_with_assignment.project.project_base_path),
-        CalibrateGravity.OBSERVED_MATRIX_NAME: "demand_omx",
+        CalibrateGravity.OBSERVED_MATRIX_NAME: "demand",
         CalibrateGravity.OBSERVED_MATRIX_CORE: "matrix",
         CalibrateGravity.IMPEDANCE_MATRIX_NAME: "assignment_car",
         CalibrateGravity.IMPEDANCE_MATRIX_CORE: "free_flow_time_final",

@@ -9,7 +9,7 @@ from qgis.core import (
 
 from ..project import open_project
 from ..project_algorithm import ProjectAlgorithm
-from .common import copy_record_attributes, ignored_input_fields, project_table, source_rows
+from .common import record_attributes, ignored_input_fields, project_table, source_rows
 
 
 class ModifyProjectLayer(ProjectAlgorithm):
@@ -48,14 +48,15 @@ class ModifyProjectLayer(ProjectAlgorithm):
                 identifier = row.get(self.id_field)
                 if identifier is None:
                     raise QgsProcessingException(self.tr(f"The input is missing {self.id_field}"))
-                try:
-                    record = table.get(int(identifier))
-                except (TypeError, ValueError) as error:
-                    raise QgsProcessingException(self.tr(f"Could not find {self.id_field} {identifier}")) from error
-                copy_record_attributes(record, table, row, ignored_fields, skip_nulls=False)
+                values = record_attributes(table, row, ignored_fields, skip_nulls=False)
                 if row["geometry"] is not None:
-                    record.geometry = row["geometry"]
-                record.save()
+                    values["geometry"] = row["geometry"]
+                try:
+                    table.update(int(identifier), **values)
+                except (TypeError, ValueError) as error:
+                    raise QgsProcessingException(
+                        self.tr(f"Could not update {self.id_field} {identifier}: {error}")
+                    ) from error
                 updated += 1
         feedback.pushInfo(self.tr(f"Updated {updated} {self.table_name}"))
         return {"UPDATED": updated}
