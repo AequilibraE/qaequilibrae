@@ -83,4 +83,4 @@ format:
       dark: theme/highlight-dark.theme
     toc: true
     code-copy: true
-    link-external-newwindow: true
+    link-external-newwindow: false

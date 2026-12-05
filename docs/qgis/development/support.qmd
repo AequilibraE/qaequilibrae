@@ -47,23 +47,23 @@ aequilibrae@outerloop.io for sponsoring opportunities.
   <tbody>
     <tr>
       <td>2024</td>
-      <td><a href="https://www.ademe.fr" target="_blank" rel="noopener">ADEME</a></td>
+      <td><a href="https://www.ademe.fr">ADEME</a></td>
     </tr>
     <tr>
       <td>2023</td>
-      <td><a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a> - <a href="https://lafabriquedesmobilites.fr/" target="_blank" rel="noopener">La Fabrique des Mobilités</a> - <a href="https://www.egis.fr/" target="_blank" rel="noopener">EGIS France</a></td>
+      <td><a href="https://www.outerloop.io">Outer Loop Consulting</a> - <a href="https://lafabriquedesmobilites.fr/">La Fabrique des Mobilités</a> - <a href="https://www.egis.fr/">EGIS France</a></td>
     </tr>
     <tr>
       <td>2022</td>
-      <td><a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a></td>
+      <td><a href="https://www.outerloop.io">Outer Loop Consulting</a></td>
     </tr>
     <tr>
       <td>2021</td>
-      <td><a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a></td>
+      <td><a href="https://www.outerloop.io">Outer Loop Consulting</a></td>
     </tr>
     <tr>
       <td>2016</td>
-      <td><a href="https://www.ipea.gov.br" target="_blank" rel="noopener">Instituto de Pesquisa Econômica Aplicada</a></td>
+      <td><a href="https://www.ipea.gov.br">Instituto de Pesquisa Econômica Aplicada</a></td>
     </tr>
   </tbody>
 </table>
@@ -77,13 +77,13 @@ aequilibrae@outerloop.io for sponsoring opportunities.
   <tbody>
     <tr>
       <td rowspan="3">2023</td>
-      <td>GTFS import - <a href="https://lafabriquedesmobilites.fr/" target="_blank" rel="noopener">La Fabrique des Mobilités</a></td>
+      <td>GTFS import - <a href="https://lafabriquedesmobilites.fr/">La Fabrique des Mobilités</a></td>
     </tr>
     <tr>
-      <td>Transit assignment - <a href="https://www.egis.fr/" target="_blank" rel="noopener">EGIS France</a></td>
+      <td>Transit assignment - <a href="https://www.egis.fr/">EGIS France</a></td>
     </tr>
     <tr>
-      <td>Select Link Analysis - <a href="https://www.outerloop.io" target="_blank" rel="noopener">Outer Loop Consulting</a></td>
+      <td>Select Link Analysis - <a href="https://www.outerloop.io">Outer Loop Consulting</a></td>
     </tr>
   </tbody>
 </table>
