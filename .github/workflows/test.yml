@@ -109,7 +109,7 @@ jobs:
         shell: pwsh
         run: |
           $qgisPath = (Get-ChildItem -Path "C:\Program Files" -Filter "QGIS*" -Directory).FullName
-          & .\ci\test_windows.ps1 -QgisPython "$qgisPath\bin\${{ matrix.python }}" -ProfileDirectory "${{ matrix.profile }}" -TestReport "$env:GITHUB_WORKSPACE\test-results\junit.xml"
+          & .\ci\test_windows.ps1 -QgisPython "$qgisPath\bin\${{ matrix.python }}" -TestReport "$env:GITHUB_WORKSPACE\test-results\junit.xml"
 
       - name: Upload Windows test report
         if: always()
