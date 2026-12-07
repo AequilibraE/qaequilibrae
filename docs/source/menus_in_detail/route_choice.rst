@@ -63,8 +63,9 @@ use its data to import the matrix to the project, as shown in :ref:`importing_ma
 
 We start by setting the route choice parameters. In the "Choice set generation" box, we select the algorithm
 to be one of Link Penalization (LP), Breadth-First Link Search on Link Elimination (BFSLE), or BFSLE with LP, 
-choose the values for probability cutoff and penalty, and choose a positive value for one of maximum number 
-of routes (LP) or search depth (BFSLE and BFSLE + LP).
+set the penalty, and choose a positive maximum number of routes (LP) or search depth (BFSLE and BFSLE + LP).
+The maximum route cost multiplier limits route cost relative to the cheapest route.
+For example, ``1.5`` allows routes costing up to 50% more. Use ``0`` to disable the limit.
 
 In the box "Route choice model" box, we configure our utility function. In this example, it is a
 function of distance, but could be any other numeric field, such as travel time or tolls.

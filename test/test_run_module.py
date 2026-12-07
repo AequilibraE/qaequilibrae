@@ -188,8 +188,7 @@ def save_demand_summary(project, name, core, result_name):
     assert len(dialog.items) > 1
 
     select_function(dialog, "save_demand_summary")
-    with coquimbo_project.project.results_connection:
-        pass
+    assert not (coquimbo_project.project.project_base_path / "results_database.sqlite").exists()
     run_procedure(dialog, qtbot)
 
     results = coquimbo_project.project.results.get_results("demand_summary")

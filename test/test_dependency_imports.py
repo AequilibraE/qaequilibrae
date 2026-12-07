@@ -7,6 +7,12 @@ from pathlib import Path
 import pytest
 
 
+def test_cython_progress_bar_in_qgis():
+    from aequilibrae.utils.cython.bar import Bar
+
+    Bar(total=1).finish()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Requires the HDF5 DLL bundled with QGIS on Windows")
 def test_dependencies_import_with_qgis_hdf5_loaded(tmp_path):
     """Regression for https://github.com/AequilibraE/qaequilibrae/issues/638.

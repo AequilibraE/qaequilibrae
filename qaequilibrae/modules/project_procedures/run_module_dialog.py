@@ -319,6 +319,13 @@ class RunModuleDialog(BaseDialog):
             self.qgis_project.iface_error_message(self.tr("Please check the Parameters file"))
             return
 
+        # rc2 cannot attach the GUI handle to a results database first created by the worker.
+        try:
+            _ = self.project.results_connection
+        except Exception as error:
+            self.qgis_project.iface_error_message(str(error))
+            return
+
         self.but_run.setEnabled(False)
 
         self.qgis_project.block_change_scenario()

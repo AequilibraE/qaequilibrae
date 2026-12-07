@@ -1,5 +1,7 @@
 """Run Processing operations off the UI thread and forward their feedback."""
 
+from contextlib import nullcontext
+
 from qgis.PyQt.QtCore import QThread, pyqtSignal
 from qgis.core import QgsProcessingFeedback
 
@@ -51,10 +53,11 @@ class ProcessingWorker(QThread):
             feedback.message.connect(self.message.emit)
             feedback.progressChanged.connect(self.progress.emit)
             if self.project_location is None:
-                self.result = self.runner(self.parameters, project=self.project, feedback=feedback, **self.options)
+                handle = nullcontext(self.project)
             else:
                 folder, scenario = self.project_location
-                with open_project(folder, scenario=scenario) as project:
-                    self.result = self.runner(self.parameters, project=project, feedback=feedback, **self.options)
+                handle = open_project(folder, scenario=scenario)
+            with handle as project:
+                self.result = self.runner(self.parameters, project=project, feedback=feedback, **self.options)
         except Exception as error:
             self.error = str(error)

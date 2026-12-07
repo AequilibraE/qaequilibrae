@@ -86,9 +86,9 @@ try:
     from qaequilibrae.modules.menu_actions.action_create_empty_project import create_empty_project  # noqa: E402
     from qaequilibrae.modules.processing_provider.provider import Provider  # noqa: E402
 
-    from qaequilibrae.modules.common_tools.aequilibrae_progress import configure_cython_progress
+    from qaequilibrae.modules.common_tools.aequilibrae_progress import patch_aequilibrae2_progress_bar
 
-    configure_cython_progress()
+    patch_aequilibrae2_progress_bar()
     DEPENDENCY_ERROR = None
 except ImportError as import_error:
     # The offer above was declined, or it failed, so the dependencies are still not there. Raising
@@ -98,7 +98,7 @@ except ImportError as import_error:
     # the imports above needs a stand-in here; test_missing_dependencies.py checks that it has one.
     DEPENDENCY_ERROR = import_error
 
-    configure_cython_progress = None
+    patch_aequilibrae2_progress_bar = None
     EditSnapping = DisabledSnapping
     LinkSplitter = DisabledLinkSplitter
     Provider = None

@@ -22,7 +22,7 @@ def _parameters(project_path, **overrides):
         RouteChoice.MAX_ROUTES: 3,
         RouteChoice.MAX_DEPTH: 0,
         RouteChoice.PENALTY: 1.0,
-        RouteChoice.CUTOFF: 0.0,
+        RouteChoice.MAX_COST_MULTIPLIER: 0.0,
         RouteChoice.BETA: 1.1,
         RouteChoice.BLOCK_CENTROID_FLOWS: False,
         RouteChoice.MATRIX_NAME: "demand",
@@ -37,6 +37,17 @@ def _parameters(project_path, **overrides):
     }
     parameters.update(overrides)
     return parameters
+
+
+def test_route_cost_multiplier():
+    algorithm = RouteChoice()
+    algorithm.initAlgorithm()
+    context = QgsProcessingContext()
+    parameters = _parameters("project", MAX_COST_MULTIPLIER=1.5)
+    kwargs = algorithm._configuration(parameters, context)["kwargs"]
+    assert kwargs["disutility_cutoff_coefficient"] == 1.5
+    with pytest.raises(ValueError, match="old probability CUTOFF"):
+        algorithm._configuration(_parameters("project", CUTOFF=1), context)
 
 
 def test_route_choice_runs_from_processing_parameters(sf_project):

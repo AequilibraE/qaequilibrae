@@ -250,7 +250,7 @@ class RouteChoice(ProjectAlgorithm):
     MAX_ROUTES = "MAX_ROUTES"
     MAX_DEPTH = "MAX_DEPTH"
     PENALTY = "PENALTY"
-    CUTOFF = "CUTOFF"
+    MAX_COST_MULTIPLIER = "MAX_COST_MULTIPLIER"
     BETA = "BETA"
     BLOCK_CENTROID_FLOWS = "BLOCK_CENTROID_FLOWS"
     MATRIX_NAME = "MATRIX_NAME"
@@ -298,8 +298,9 @@ class RouteChoice(ProjectAlgorithm):
         self.addParameter(QgsProcessingParameterNumber(self.PENALTY, self.tr("Link penalty"), defaultValue=1.0))
         self.addParameter(
             QgsProcessingParameterNumber(
-                self.CUTOFF,
+                self.MAX_COST_MULTIPLIER,
                 self.tr("Maximum route cost as a multiple of the cheapest route (0 to disable)"),
+                type=Qgis.ProcessingNumberParameterType.Double,
                 defaultValue=0.0,
                 minValue=0,
             )
@@ -364,6 +365,8 @@ class RouteChoice(ProjectAlgorithm):
         parameters: dict[str | None, Any],
         context: QgsProcessingContext,
     ) -> RouteChoiceConfiguration:
+        if "CUTOFF" in parameters:
+            raise RouteChoiceError("Remove the old probability CUTOFF and set MAX_COST_MULTIPLIER instead")
         mode = self.parameterAsString(parameters, self.MODE, context).strip()
         matrix_name = self.parameterAsString(parameters, self.MATRIX_NAME, context).strip()
         output_name = self.parameterAsString(parameters, self.RESULT_NAME, context).strip()
@@ -418,7 +421,7 @@ class RouteChoice(ProjectAlgorithm):
                 "max_routes": max_routes,
                 "max_depth": max_depth,
                 "penalty": penalty,
-                **disutility_cutoff(self.parameterAsDouble(parameters, self.CUTOFF, context)),
+                **disutility_cutoff(self.parameterAsDouble(parameters, self.MAX_COST_MULTIPLIER, context)),
                 "beta": self.parameterAsDouble(parameters, self.BETA, context),
                 "store_results": job != "assign" or save_choice_sets,
             },

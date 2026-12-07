@@ -469,7 +469,7 @@ class RouteChoiceDialog(BaseDialog):
             algorithm.MAX_ROUTES: self.parameters["kwargs"]["max_routes"],
             algorithm.MAX_DEPTH: self.parameters["kwargs"]["max_depth"],
             algorithm.PENALTY: self.parameters["kwargs"]["penalty"],
-            algorithm.CUTOFF: float(self.ln_cutoff.text()),
+            algorithm.MAX_COST_MULTIPLIER: float(self.ln_cutoff.text()),
             algorithm.BETA: self.parameters["kwargs"]["beta"],
             algorithm.BLOCK_CENTROID_FLOWS: self.chb_check_centroids.isChecked(),
             algorithm.MATRIX_NAME: self.cob_matrices.currentText(),

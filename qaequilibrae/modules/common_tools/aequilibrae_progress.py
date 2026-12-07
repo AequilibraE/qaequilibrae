@@ -1,13 +1,19 @@
-"""Work around the AequilibraE 2.0rc2 progress bar bug inside QGIS."""
+"""Temporary QGIS workaround for AequilibraE 2.0.0rc2's Cython Bar."""
 
 
-def configure_cython_progress():
+def patch_aequilibrae2_progress_bar():
     from aequilibrae import __version__
+
+    if __version__ != "2.0.0rc2":
+        return
+
     from aequilibrae.utils.cython import bar
     from aequilibrae.utils.python_signal import PythonSignal
     from qgis.PyQt.QtCore import pyqtSignal
 
-    # Bar is not a QObject. Its constructor calls SIGNAL directly, so a Qt
-    # signal descriptor cannot be bound. Leave the library's QObject signals alone.
-    if __version__ == "2.0.0rc2" and bar.SIGNAL is pyqtSignal:
+    # Bar constructs an unbound pyqtSignal and crashes on its first emit().
+    # Use console progress for Bar only; leave QObject signals alone.
+    # TODO(progress rework): remove this shim once Bar(total=1).finish() works
+    # in a fresh QGIS process without importing the plugin.
+    if bar.SIGNAL is pyqtSignal:
         bar.SIGNAL = PythonSignal

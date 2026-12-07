@@ -396,7 +396,12 @@ For single-OD visualization, use the :ref:`Route choice menu <route_choice>`.
 Inputs include the AequilibraE project folder, network mode, and utility terms.
 Each utility term has a numeric coefficient and network field. Select a demand
 matrix and its cores, then choose ``assign`` or ``build``. Configure the choice-set
-algorithm, maximum routes or depth, penalty, probability cutoff, and PSL beta.
+algorithm, maximum routes or depth, penalty, maximum route cost multiplier, and PSL beta.
+
+For saved models and scripts, replace the old probability parameter ``CUTOFF`` with
+``MAX_COST_MULTIPLIER``. The values are not interchangeable. Use ``0`` for no limit
+or a multiplier of at least ``1``. For example, ``1.5`` allows routes costing up to
+50% more than the cheapest route.
 
 Optional inputs support blocked centroid flows, excluded links, select-link queries,
 and sub-area polygons. Select-link query rows use a name and a comma-separated set
