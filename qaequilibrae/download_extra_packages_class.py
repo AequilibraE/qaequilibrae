@@ -72,7 +72,7 @@ class DownloadAll:
 
         for file in self.dependency_files:
             flag = self.target_folder / file.name
-            if flag.exists():
+            if flag.is_file() and flag.read_text() == file.read_text():
                 continue
 
             with open(file, "r") as fl:
@@ -84,14 +84,14 @@ class DownloadAll:
                     self.install_package(package)
 
             if self.error == 0:
-                flag.touch()
+                flag.write_text(file.read_text())
 
         self.clean_packages(self.target_folder)
         print("Error code: ", self.error)
         return self.error
 
     def install_package(self, package):
-        if sys.platform == "darwin" and package.startswith("aequilibrae=="):
+        if sys.platform == "darwin" and package.startswith("aequilibrae[create]=="):
             reps = self.build_aequilibrae_macos(package)
             for line in reps:
                 log_message(str(line))
@@ -115,6 +115,9 @@ class DownloadAll:
             "--constraint",
             str(self.constraints_file),
         ]
+
+        if package.startswith("aequilibrae["):
+            install_command.append("--upgrade")
 
         # uv chooses an interpreter of its own - virtual environments first, then its managed
         # installs, then whatever is on PATH - instead of the one running this. A QGIS install is
@@ -281,7 +284,8 @@ class DownloadAll:
             "-m",
             "pip",
             "install",
-            str(wheel),
+            f"{wheel}[create]",
+            "--upgrade",
             "--target",
             str(self.target_folder),
             "--constraint",

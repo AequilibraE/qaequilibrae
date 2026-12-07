@@ -87,8 +87,7 @@ class GTFSFeed(QDialog, FORM_CLASS):
 
         self.feed.gtfs_data.agency.description = descr
         self.feed.gtfs_data.agency.agency = ag
-        self.feed.__capacities__ = caps
-        self._p.default_capacities = caps
+        self.feed.set_capacities(caps)
         self.close()
 
     def new_route_capacities(self):

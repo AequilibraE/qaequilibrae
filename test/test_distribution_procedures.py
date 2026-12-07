@@ -4,7 +4,7 @@ import numpy as np
 import openmatrix as omx
 import pandas as pd
 import pytest
-from aequilibrae.matrix import AequilibraeMatrix
+from aequilibrae.matrix import from_file
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import Qt
 
@@ -75,10 +75,9 @@ def test_ipf(ae_with_project, folder_path, mocker, method, qtbot):
     qtbot.waitUntil(lambda: dialog._task is None and dialog.but_run.isEnabled(), timeout=60000)
     assert isfile(file_path)
 
-    mat = AequilibraeMatrix()
-    mat.load(file_path)
-    assert mat.get_matrix("matrix").shape == (24, 24)
-    assert np.sum(np.nan_to_num(mat.get_matrix("matrix"))[:, :]) > 360600
+    mat = from_file(file_path)
+    assert mat["matrix"].shape == (24, 24)
+    assert np.nansum(mat["matrix"]) > 360600
 
 
 @pytest.mark.parametrize("method", ["negative_exponential", "inverse_power", "both"])
@@ -92,7 +91,7 @@ def test_calibrate_gravity(sf_project_with_assignment, method, folder_path, mock
 
     temp = list(dialog.matrices["name"])
     imped_idx = temp.index("assignment_car")
-    demand_idx = temp.index("demand_omx")
+    demand_idx = temp.index("demand")
     dialog.cob_imped_mat.setCurrentIndex(imped_idx)
     dialog.cob_imped_field.setCurrentText("free_flow_time_final")
     dialog.cob_seed_mat.setCurrentIndex(demand_idx)
@@ -156,7 +155,7 @@ def test_apply_gravity(ae_with_project, method, folder_path, mocker, qtbot):
     dialog.load_comboboxes(dialog.datasets.keys(), dialog.cob_data)
 
     temp = list(dialog.matrices["name"])
-    imped_idx = temp.index("trafficassignment_dp_x_car_omx")
+    imped_idx = temp.index("TrafficAssignment_DP_X_car")
     dialog.cob_imped_mat.setCurrentIndex(imped_idx)
     dialog.cob_imped_field.setCurrentText("free_flow_time_final")
 

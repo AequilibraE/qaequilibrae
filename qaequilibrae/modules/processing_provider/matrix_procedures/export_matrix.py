@@ -42,7 +42,10 @@ class ExportMatrix(ProcessingAlgorithm):
         if iutil.find_spec("aequilibrae") is None:
             sys.exit(self.tr("AequilibraE module not found"))
 
-        from aequilibrae.matrix import AequilibraeMatrix
+        from shutil import copyfile
+
+        from aequilibrae.matrix import from_file
+        from .matrix_csv import write_matrix_csv
 
         output_format = ("csv", "omx")[parameters["output_format"]]
         matrix_path = Path(parameters["matrix_path"])
@@ -52,15 +55,11 @@ class ExportMatrix(ProcessingAlgorithm):
 
         dst_path = join(parameters["file_path"], f"{matrix_path.stem}.{output_format}")
 
-        mat = AequilibraeMatrix()
-
         if output_format == "omx":
-            mat.create_from_omx(omx_path=parameters["matrix_path"], file_path=dst_path, memory_only=False)
-        elif output_format == "csv":
-            mat.create_from_omx(parameters["matrix_path"])
-            mat.export(Path(dst_path))
-
-        mat.close()
+            copyfile(matrix_path, dst_path)
+        else:
+            with from_file(matrix_path, store=True) as matrix:
+                write_matrix_csv(matrix, dst_path)
 
         return {"Output": dst_path}
 

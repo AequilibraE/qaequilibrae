@@ -80,11 +80,6 @@ class LoadProjectDataDialog(BaseDialog):
         self.list_matrices.setModel(self.matrices_model)
 
     def update_matrix_table(self):
-        matrices = self.project.matrices
-        matrices.update_database()
-        with self.project.db_connection as conn:
-            qry = """UPDATE matrices SET name = substr(file_name, 1, length(file_name)-4) WHERE name like "b''%";"""
-            conn.execute(qry)
         self.load_matrices()
 
     def delete_matrix_record(self, index=None):
@@ -104,7 +99,7 @@ class LoadProjectDataDialog(BaseDialog):
         if not self.confirm_deletion(self.tr("Delete matrix"), question):
             return
 
-        if self.run_deletion(delete_matrix, matrix_name):
+        if self.run_deletion(delete_matrix, self.matrices["file_name"].iloc[row]):
             self.load_matrices()
 
     def load_results(self):

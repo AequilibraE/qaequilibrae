@@ -1,6 +1,5 @@
 from os.path import dirname, join
 
-from aequilibrae.transit import Transit
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QTableWidgetItem
 
@@ -46,7 +45,7 @@ class GTFSImporter(BaseDialog):
         self.items = [self.config_box, self.progress_box]
 
     def add_gtfs_feed(self):
-        self._p = Transit(self.qgis_project.project)
+        self._p = self.qgis_project.project.scenario.create_transit_database()
         self.dlg2 = GTFSFeed(self.qgis_project, self._p)
         self.dlg2.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint)
         self.dlg2.show()
@@ -75,12 +74,21 @@ class GTFSImporter(BaseDialog):
         for feed in self.feeds:
             if self.check_allow_map_match.isChecked():
                 feed.set_allow_map_match()
-        import_gtfs_feeds(
-            self.qgis_project.project,
-            self.feeds,
-            overwrite=self.rdo_clear.isChecked() and self.is_pt_database,
-            signal_handler=self.signal_handler,
-        )
+        try:
+            import_gtfs_feeds(
+                self.qgis_project.project,
+                self.feeds,
+                overwrite=self.rdo_clear.isChecked() and self.is_pt_database,
+                signal_handler=self.signal_handler,
+            )
+        except Exception as error:
+            self.config_box.show()
+            self.config_box.setEnabled(True)
+            self.progress_box.hide()
+            self.progress_box.setEnabled(False)
+            self.setFixedHeight(380)
+            self.qgis_project.iface_error_message(str(error), self.tr("Could not import the GTFS feed"))
+            return
 
         self.qgis_project.projectManager.removeTab(0)
         self.qgis_project.update_project_layers()

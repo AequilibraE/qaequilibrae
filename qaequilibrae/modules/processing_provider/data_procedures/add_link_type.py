@@ -50,25 +50,16 @@ class AddLinkType(ProjectAlgorithm):
         if not name:
             raise QgsProcessingException(self.tr("The link type name cannot be empty"))
         with borrow_project(project_folder) as project:
-            link_types = project.network.link_types
-            link_type = link_types.new(type_id)
-            try:
-                link_type.link_type = name
-                link_type.description = self.parameterAsString(parameters, self.DESCRIPTION, context).strip() or None
-                for parameter, field in (
-                    (self.LANES, "lanes"),
-                    (self.LANE_CAPACITY, "lane_capacity"),
-                    (self.SPEED, "speed"),
-                ):
-                    if parameters.get(parameter) not in (None, "") and field in link_type.__dict__:
-                        setattr(link_type, field, self.parameterAsDouble(parameters, parameter, context))
-                link_type.save()
-            except Exception:
-                try:
-                    link_types.delete(type_id)
-                except Exception:
-                    link_types.all_types().pop(type_id, None)
-                raise
+            link_types = project.tables.link_types
+            values = {"description": self.parameterAsString(parameters, self.DESCRIPTION, context).strip() or None}
+            for parameter, field in (
+                (self.LANES, "lanes"),
+                (self.LANE_CAPACITY, "lane_capacity"),
+                (self.SPEED, "speed"),
+            ):
+                if parameters.get(parameter) not in (None, "") and field in link_types.columns:
+                    values[field] = self.parameterAsDouble(parameters, parameter, context)
+            link_types.insert(link_type_id=type_id, link_type=name, **values)
         return {"LINK_TYPE_ID": type_id}
 
     def shortHelpString(self):

@@ -2,7 +2,7 @@ import math
 from os.path import isfile
 from time import localtime, strftime
 
-from aequilibrae import Parameters
+from aequilibrae.parameters import Parameters
 from pyproj import CRS, Transformer
 from qgis.core import QgsProject
 from shapely.geometry import Point, Polygon

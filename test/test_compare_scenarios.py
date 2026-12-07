@@ -1,15 +1,16 @@
 from shutil import copytree
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
 from aequilibrae import Project
 from aequilibrae.distribution import Ipf
-from aequilibrae.paths import TrafficAssignment, TrafficClass
 from qgis.core import QgsProject
 
 from qaequilibrae.modules.gis.compare_scenarios_dialog import CompareScenariosDialog, directional_field_pairs
 from qaequilibrae.modules.menu_actions.load_project_action import _run_load_project_from_path
+from .utilities import run_sfalls_assignment
 
 
 @pytest.fixture(scope="module")
@@ -18,8 +19,7 @@ def prepared_model_template(tmp_path_factory, sf_assignment_template):
     template_path = tmp_path_factory.mktemp("compare_scenarios") / "model"
     copytree(sf_assignment_template, template_path)
 
-    project = Project()
-    project.open(template_path)
+    project = Project(template_path)
     future_assignment(project)
     project.close()
 
@@ -96,34 +96,12 @@ def test_compare_scenarios_on_every_offered_field(ae, model_path, field):
 
 
 def future_assignment(project):
-    project.network.build_graphs()
-
-    graph = project.network.graphs["c"]
-    graph.set_graph("free_flow_time")
-    graph.set_skimming(["free_flow_time", "distance"])
-    graph.set_blocked_centroid_flows(False)
-
-    demand = project.matrices.get_matrix("demand_omx")
-    demand.computational_view(["matrix"])
-
-    # Calibrate gravity model
-    proj_matrices = project.matrices
-    imped = proj_matrices.get_matrix("assignment_car")
-    imped_core = "free_flow_time_final"
-    imped.computational_view([imped_core])
-
-    np.fill_diagonal(imped.matrix_view, 0)
-    intrazonals = np.amin(imped.matrix_view, where=imped.matrix_view > 0, initial=imped.matrix_view.max(), axis=1)
-    intrazonals *= 0.75
-    np.fill_diagonal(imped.matrix_view, intrazonals)
-
-    imped.save(names=["final_time_with_intrazonals"])
-
-    # Adjust future demand with IPF
-    origins = np.sum(demand.matrix_view, axis=1)
-    destinations = np.sum(demand.matrix_view, axis=0)
-    orig = origins * (1 + np.random.rand(origins.shape[0]) / 10)
-    dest = destinations * (1 + np.random.rand(origins.shape[0]) / 10)
+    demand = project.matrices.get_matrix("demand.omx", subset=["matrix"])
+    origins = demand["matrix"].sum(axis=1)
+    destinations = demand["matrix"].sum(axis=0)
+    rng = np.random.default_rng(42)
+    orig = origins * (1 + rng.random(origins.size) / 10)
+    dest = destinations * (1 + rng.random(destinations.size) / 10)
     dest *= orig.sum() / dest.sum()
 
     vectors = pd.DataFrame({"origins": orig, "destinations": dest}, index=demand.index[:])
@@ -139,28 +117,4 @@ def future_assignment(project):
     ipf = Ipf(**args)
     ipf.fit()
 
-    ipf.save_to_project(name="demand_ipfd", file_name="demand_ipfd.omx")
-
-    imped = proj_matrices.get_matrix("assignment_car")
-    imped.computational_view(["final_time_with_intrazonals"])
-
-    # Future traffic assignment
-    demand = proj_matrices.get_matrix("demand_ipfd")
-    demand.computational_view("matrix")
-
-    assigclass = TrafficClass("car", graph, demand)
-
-    assig = TrafficAssignment()
-
-    assig.set_classes([assigclass])
-    assig.set_vdf("BPR")
-    assig.set_vdf_parameters({"alpha": "b", "beta": "power"})
-    assig.set_capacity_field("capacity")
-    assig.set_time_field("free_flow_time")
-    assig.set_algorithm("bfw")
-    assig.max_iter = 5
-    assig.rgap_target = 0.01
-    assig.execute()
-
-    assig.save_results("future_assignment")
-    assig.save_skims("future_assignment", which_ones="all", format="omx")
+    run_sfalls_assignment(SimpleNamespace(project=project), result_name="future_assignment", demand=ipf.output)

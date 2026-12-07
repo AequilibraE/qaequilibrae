@@ -50,7 +50,7 @@ def test_click_create_with_layers_desired_selected(ae_with_project, qtbot, timeo
         qtbot.mouseClick(dialog.create_dl, Qt.MouseButton.LeftButton)
     assert len(exceptions) == 0
     assert dialog.progress_label.text() == "Creating Desire Lines"  # Last displayed line
-    assert dialog.progressbar.value() == 276  # This number should match the number of edges in the SiouxFalls data
+    assert dialog.progressbar.value() == 264  # Nonzero off-diagonal desire lines in the Sioux Falls matrix
     # test that something cool happened on the map?
 
 

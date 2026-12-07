@@ -17,8 +17,8 @@ def test_add_connectors_from_zones_dialog(pt_no_feed, in_zone):
     dialog.lst_link_types.setCurrentRow(11)
 
     # Assert zones exist in the project
-    zoning = dialog.project.zoning
-    assert len(zoning.all_zones())
+    zoning = dialog.project.tables.zones
+    assert len(zoning)
 
     dialog.run()
 
@@ -33,8 +33,8 @@ def test_add_connectors_from_zones_procedure(pt_no_feed):
     dialog = AddConnectorsDialog(pt_no_feed)
     dialog.source = "zone"
 
-    zoning = dialog.project.zoning
-    assert len(zoning.all_zones())
+    zoning = dialog.project.tables.zones
+    assert len(zoning)
 
     parameters = {
         "qgis_project": dialog.qgis_project,
@@ -67,10 +67,8 @@ def test_add_connectors_from_network_dialog(pt_no_feed, node_id, radius, point):
     dialog.rdo_network.setChecked(True)
 
     # Add a node to the network
-    nodes = dialog.project.network.nodes
-    nd = nodes.new_centroid(node_id)
-    nd.geometry = point
-    nd.save()
+    nodes = dialog.project.tables.nodes
+    nodes.new_centroid(node_id, point)
 
     dialog.lst_modes.setCurrentRow(1)
     dialog.lst_link_types.setCurrentRow(11)
@@ -96,10 +94,8 @@ def test_add_connectors_from_network_procedure(
 ):
     dialog = AddConnectorsDialog(pt_no_feed)
 
-    nodes = dialog.project.network.nodes
-    nd = nodes.new_centroid(101)
-    nd.geometry = Point(-71.3346, -29.9176)
-    nd.save()
+    nodes = dialog.project.tables.nodes
+    nodes.new_centroid(101, Point(-71.3346, -29.9176))
 
     parameters = {
         "qgis_project": dialog.qgis_project,

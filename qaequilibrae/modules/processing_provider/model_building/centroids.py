@@ -16,21 +16,20 @@ from ..project_algorithm import ProjectAlgorithm
 
 
 def add_zone_centroids(project, feedback):
-    zones = project.zoning.all_zones()
-    nodes = project.network.nodes
-    nodes.refresh()
+    zones = project.tables.zones
+    zone_ids = [zone.zone_id for zone in zones]
+    nodes = project.tables.nodes
     existing = {int(row.node_id): int(row.is_centroid) for row in nodes.data.itertuples()}
-    for identifier in zones:
+    for identifier in zone_ids:
         if identifier in existing and existing[identifier] != 1:
             raise QgsProcessingException(f"Zone ID {identifier} belongs to a regular node")
     added = 0
-    for identifier, zone in zones.items():
+    for identifier in zone_ids:
         if feedback.isCanceled():
             break
         if identifier not in existing:
-            zone.add_centroid(None)
+            zones.add_centroid(identifier)
             added += 1
-    nodes.refresh()
     return added
 
 
@@ -88,18 +87,17 @@ class AddCentroidConnectors(ProjectAlgorithm):
         with borrow_project(self.project_folder(parameters, context)) as project:
             modes = self.parameterAsString(parameters, "MODES", context).strip()
             link_types = self.parameterAsString(parameters, "LINK_TYPES", context).strip()
-            available_modes = project.network.modes.all_modes()
-            available_types = project.network.link_types.all_types()
+            available_modes = {mode.mode_id: mode for mode in project.tables.modes}
+            available_types = {link_type.link_type_id: link_type for link_type in project.tables.link_types}
             if set(modes) - set(available_modes) or set(link_types) - set(available_types):
                 raise QgsProcessingException(self.tr("Unknown mode or link type ID"))
             modes = modes or "".join(available_modes)
             link_types = link_types or "".join(available_types)
             if self.parameterAsBool(parameters, "FROM_ZONES", context):
                 add_zone_centroids(project, feedback)
-            nodes = project.network.nodes
-            nodes.refresh()
+            nodes = project.tables.nodes
             identifiers = nodes.data.loc[nodes.data.is_centroid == 1, "node_id"].tolist()
-            before = project.network.count_links()
+            before = project.tables.count_links()
             for index, identifier in enumerate(identifiers):
                 if feedback.isCanceled():
                     break
@@ -108,16 +106,15 @@ class AddCentroidConnectors(ProjectAlgorithm):
                 for mode in dict.fromkeys(modes):
                     if feedback.isCanceled():
                         break
-                    node.connect_mode(
+                    nodes.connect_mode(
+                        int(identifier),
                         mode_id=mode,
                         link_types=link_types,
                         area=area,
                         connectors=self.parameterAsInt(parameters, "CONNECTORS", context),
                     )
                 feedback.setProgress(100 * (index + 1) / len(identifiers))
-            project.network.links.refresh()
-            nodes.refresh()
-            added = project.network.count_links() - before
+            added = project.tables.count_links() - before
         return {"ADDED": added}
 
     def shortHelpString(self):

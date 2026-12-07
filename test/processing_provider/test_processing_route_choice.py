@@ -22,10 +22,10 @@ def _parameters(project_path, **overrides):
         RouteChoice.MAX_ROUTES: 3,
         RouteChoice.MAX_DEPTH: 0,
         RouteChoice.PENALTY: 1.0,
-        RouteChoice.CUTOFF: 0.0,
+        RouteChoice.MAX_COST_MULTIPLIER: 0.0,
         RouteChoice.BETA: 1.1,
         RouteChoice.BLOCK_CENTROID_FLOWS: False,
-        RouteChoice.MATRIX_NAME: "demand_omx",
+        RouteChoice.MATRIX_NAME: "demand",
         RouteChoice.MATRIX_CORES: "matrix",
         RouteChoice.JOB: "assign",
         RouteChoice.RESULT_NAME: "processing_route_choice",
@@ -37,6 +37,17 @@ def _parameters(project_path, **overrides):
     }
     parameters.update(overrides)
     return parameters
+
+
+def test_route_cost_multiplier():
+    algorithm = RouteChoice()
+    algorithm.initAlgorithm()
+    context = QgsProcessingContext()
+    parameters = _parameters("project", MAX_COST_MULTIPLIER=1.5)
+    kwargs = algorithm._configuration(parameters, context)["kwargs"]
+    assert kwargs["disutility_cutoff_coefficient"] == 1.5
+    with pytest.raises(ValueError, match="old probability CUTOFF"):
+        algorithm._configuration(_parameters("project", CUTOFF=1), context)
 
 
 def test_route_choice_runs_from_processing_parameters(sf_project):
@@ -68,42 +79,41 @@ def test_route_choice_assignment_runs_as_processing_operation(sf_project):
 
 def test_single_route_choice_uses_shared_graph_without_changing_project(sf_project):
     project = sf_project.project
-    project.network.build_graphs(modes=["c"])
-    original_graph = project.network.graphs["c"]
+    original_graph = project.road.build_graph("c", "distance")
+    original_cost = original_graph.cost.copy()
     configuration = {
         "mode": "c",
         "utility_fields": [(0.01, "distance")],
         "excluded_links": [],
         "block_centroid_flows": False,
         "algorithm": "bfsle",
-        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "cutoff_prob": 0.0, "beta": 1.1},
+        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "beta": 1.1},
     }
 
     choice, graph = run_single_route_choice(project, configuration, 1, 15, 1.0)
 
     assert not choice.get_results().empty
     assert graph is not original_graph
-    assert project.network.graphs["c"] is original_graph
-    assert "__utility__" not in original_graph.network.columns
+    np.testing.assert_array_equal(original_graph.cost, original_cost)
     assert get_active_project() is project
 
 
-def test_single_route_choice_does_not_leave_a_new_cached_graph(sf_project):
+def test_single_route_choice_returns_a_fresh_graph(sf_project):
     project = sf_project.project
-    project.network.graphs.pop("c", None)
     configuration = {
         "mode": "c",
         "utility_fields": [(0.01, "distance")],
         "excluded_links": [],
         "block_centroid_flows": False,
         "algorithm": "bfsle",
-        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "cutoff_prob": 0.0, "beta": 1.1},
+        "kwargs": {"max_routes": 3, "max_depth": 0, "penalty": 1.0, "beta": 1.1},
     }
 
-    choice, _ = run_single_route_choice(project, configuration, 1, 15, 1.0)
+    choice, graph = run_single_route_choice(project, configuration, 1, 15, 1.0)
+    _, second_graph = run_single_route_choice(project, configuration, 1, 15, 1.0)
 
     assert not choice.get_results().empty
-    assert "c" not in project.network.graphs
+    assert graph is not second_graph
 
 
 def test_route_choice_build_saves_choice_sets(sf_project):
@@ -123,12 +133,11 @@ def test_route_choice_build_saves_choice_sets(sf_project):
 def test_route_choice_saves_select_link_outputs(coquimbo_project):
     project = coquimbo_project.project
     matrix_path = project.project_base_path / "matrices" / "demand.omx"
-    create_matrix(np.arange(1, 134), matrix_path)
-    project.matrices.update_database()
-    project.matrices.reload()
+    matrix_path.parent.mkdir(exist_ok=True)
+    create_matrix(project.road.build_network(modes="c").centroids, matrix_path)
     parameters = _parameters(
         project.project_base_path,
-        MATRIX_NAME="demand_omx",
+        MATRIX_NAME="demand",
         MATRIX_CORES="demand",
         SELECT_LINKS=["bridge", "7369:AB,20983:AB"],
         SELECT_LINK_NAME="processing_route_sl.v1",
@@ -144,7 +153,7 @@ def test_route_choice_saves_select_link_outputs(coquimbo_project):
 
 def test_route_choice_does_not_overwrite_legacy_select_link_matrix(sf_project):
     project = sf_project.project
-    existing_matrix = project.project_base_path / "matrices" / "processing_route_sl.omx"
+    existing_matrix = project.project_base_path / "matrices" / "processing_route_sl.v1.omx"
     existing_matrix.write_bytes(b"existing matrix")
     parameters = _parameters(
         project.project_base_path,
@@ -199,7 +208,7 @@ def test_route_choice_cancellation_does_not_write_outputs(sf_project):
 
 
 def test_route_choice_cancellation_after_compute_does_not_save(sf_project, monkeypatch):
-    from aequilibrae.paths import RouteChoice as AequilibraeRouteChoice
+    from aequilibrae.route_choice import RouteChoice as AequilibraeRouteChoice
 
     project = sf_project.project
     feedback = QgsProcessingFeedback()

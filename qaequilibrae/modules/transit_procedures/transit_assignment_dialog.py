@@ -1,8 +1,6 @@
 from functools import partial
 from os.path import join, dirname
 
-from aequilibrae.matrix import AequilibraeMatrix
-from aequilibrae.transit import Transit
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QTableWidgetItem, QAbstractItemView
 
@@ -20,7 +18,7 @@ class TransitAssignDialog(BaseDialog):
         )
 
     def _base_ui_setup(self):
-        self.transit_data = Transit(self.project)
+        self.transit_data = self.project.transit
 
         self.all_modes = {}
         self.proj_matrices = list_matrices(self.project)
@@ -98,9 +96,8 @@ class TransitAssignDialog(BaseDialog):
     def update_matrix_data(self):
         self.cob_matrix_core.clear()
         file_name = self.proj_matrices.at[self.cob_matrices.currentIndex(), "file_name"]
-        mat = AequilibraeMatrix()
-        mat.load(join(self.project.matrices.fldr, file_name))
-        self.cob_matrix_core.addItems(mat.names)
+        with self.project.matrices.get_matrix(file_name) as store:
+            self.cob_matrix_core.addItems(list(store))
 
     def __get_connector_method(self):
         method = self.cob_conn_methods.currentText()
@@ -208,16 +205,15 @@ class TransitAssignDialog(BaseDialog):
             end_time = dlg2.end_time
             description = dlg2.description
 
-            periods = self.project.network.periods
+            periods = self.project.tables.periods
             period_id = max(periods.data["period_id"].values) + 1
             periods.new_period(period_id, start_time, end_time, description)
-            periods.save()
 
         self.load_periods_table()
 
     def load_periods_table(self):
         """Updates periods table view"""
-        self.results = self.project.network.periods.data
+        self.results = self.project.tables.periods.data
 
         self.periods_models = PandasModel(self.results)
         self.tbl_periods.setModel(self.periods_models)

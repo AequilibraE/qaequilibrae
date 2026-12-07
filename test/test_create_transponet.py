@@ -105,10 +105,9 @@ def test_dialog(ae, folder_path):
     dialog.create_net()
 
     # Test assertions
-    project = Project()
-    project.open(dialog.worker_thread.proj_folder)
+    project = Project(dialog.worker_thread.proj_folder)
 
-    project_links = project.network.links.data
+    project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
     assert "fifth link" in project_links["name"].tolist()
@@ -116,20 +115,20 @@ def test_dialog(ae, folder_path):
     # Standard fields left initialized are simply empty
     assert project_links["speed_ab"].isna().all()
 
-    project_nodes = project.network.nodes.data
+    project_nodes = project.tables.nodes.data
     assert project_nodes.shape[0] == 4
     assert project_nodes[project_nodes["is_centroid"] == 1].shape[0] == 2
 
-    link_types = project.network.link_types
-    assert "a" in link_types.all_types().keys()
+    link_types = project.tables.link_types
+    assert "a" in {link_type.link_type_id: link_type for link_type in link_types}.keys()
 
-    modes = project.network.modes
+    modes = project.tables.modes
     for mode in ["a", "r", "x"]:
-        assert mode in modes.all_modes().keys()
+        assert mode in {mode.mode_id: mode for mode in modes}.keys()
 
 
 def test_dialog_opens_the_model_it_creates(ae, folder_path):
-    """The procedure leaves the new project open, so the panel takes it over from there"""
+    """The panel opens the new project with a connection in the GUI thread."""
     load_test_layer(folder_path, "node")
     load_test_layer(folder_path, "link")
 
@@ -140,7 +139,8 @@ def test_dialog_opens_the_model_it_creates(ae, folder_path):
 
     dialog.create_net()
 
-    assert ae.project is dialog.worker_thread.project
+    assert dialog.worker_thread.error is None
+    assert ae.project is not dialog.worker_thread.project
     assert ae.available_scenarios == ["root"]
     assert {"links", "nodes"} <= set(ae.layers)
     assert ae.projectManager.count() == 1
@@ -166,10 +166,9 @@ def test_dialog_bringing_extra_field_from_layer(ae, folder_path):
 
     dialog.create_net()
 
-    project = Project()
-    project.open(dialog.worker_thread.proj_folder)
+    project = Project(dialog.worker_thread.proj_folder)
 
-    project_links = project.network.links.data
+    project_links = project.tables.links.data
     assert sorted(project_links["matrix_ab"].tolist()) == [17, 19, 32, 42, 50]
 
 
@@ -189,10 +188,9 @@ def test_dialog_initializing_link_id(ae, folder_path):
 
     assert dialog.link_fields["link_id"] == -1
 
-    project = Project()
-    project.open(dialog.worker_thread.proj_folder)
+    project = Project(dialog.worker_thread.proj_folder)
 
-    project_links = project.network.links.data
+    project_links = project.tables.links.data
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
 
 
@@ -212,25 +210,24 @@ def test_procedure(ae, folder_path):
 
     dialog.doWork()
 
-    project = Project()
-    project.open(proj_folder)
+    project = Project(proj_folder)
 
-    project_links = project.network.links.data
+    project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]
     assert "fifth link" in project_links["name"].tolist()
     assert project_links["speed_ab"].isna().all()
 
-    project_nodes = project.network.nodes.data
+    project_nodes = project.tables.nodes.data
     assert project_nodes.shape[0] == 4
     assert project_nodes[project_nodes["is_centroid"] == 1].shape[0] == 2
 
-    link_types = project.network.link_types
-    assert "a" in link_types.all_types().keys()
+    link_types = project.tables.link_types
+    assert "a" in {link_type.link_type_id: link_type for link_type in link_types}.keys()
 
-    modes = project.network.modes
+    modes = project.tables.modes
     for mode in ["a", "r", "x"]:
-        assert mode in modes.all_modes().keys()
+        assert mode in {mode.mode_id: mode for mode in modes}.keys()
 
 
 def test_procedure_without_link_id(ae, folder_path):
@@ -249,9 +246,8 @@ def test_procedure_without_link_id(ae, folder_path):
 
     dialog.doWork()
 
-    project = Project()
-    project.open(proj_folder)
+    project = Project(proj_folder)
 
-    project_links = project.network.links.data
+    project_links = project.tables.links.data
     assert project_links.shape[0] == 5
     assert sorted(project_links["link_id"].tolist()) == [1, 2, 3, 4, 5]

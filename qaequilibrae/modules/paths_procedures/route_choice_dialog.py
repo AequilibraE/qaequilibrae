@@ -17,6 +17,7 @@ from qaequilibrae.modules.paths_procedures.plot_route_choice import plot_results
 from qaequilibrae.modules.paths_procedures.route_choice_procedure import RouteChoiceProcedure
 from qaequilibrae.modules.processing_provider.paths_procedures.route_choice import (
     RouteChoice as RouteChoiceAlgorithm,
+    disutility_cutoff,
     run_route_choice,
 )
 
@@ -44,7 +45,7 @@ class RouteChoiceDialog(BaseDialog):
 
         self.__populate_project_info()
 
-        self.__project_nodes = self.project.network.nodes.data.node_id.tolist()
+        self.__project_nodes = self.project.tables.nodes.data.node_id.tolist()
         self.proj_matrices = list_matrices(self.project)
 
         self.cob_algo.addItems(["BFSLE", "Link Penalization", "BFSLE with Link Penalization"])
@@ -87,7 +88,7 @@ class RouteChoiceDialog(BaseDialog):
         for m in modes:
             self.cob_mode.addItem(m)
 
-        flds = self.project.network.skimmable_fields()
+        flds = self.project.tables.skimmable_fields()
         self.cob_net_field.clear()
         self.cob_net_field.addItems(flds)
 
@@ -105,7 +106,8 @@ class RouteChoiceDialog(BaseDialog):
             self.matrix = self.qgis_project.matrices[self.cob_matrices.currentText()]
             return
 
-        self.matrix = self.qgis_project.project.matrices.get_matrix(self.cob_matrices.currentText())
+        with self.project.matrices.get_matrix(f"{self.cob_matrices.currentText()}.omx") as store:
+            self.matrix = store.subset(list(store))
 
     def set_show_matrices(self):
         self.tbl_array_cores.setVisible(not self.chb_use_all_matrices.isChecked())
@@ -128,8 +130,8 @@ class RouteChoiceDialog(BaseDialog):
 
         if self.matrix is not None:
             table = self.tbl_array_cores
-            table.setRowCount(self.matrix.cores)
-            for i, mat in enumerate(self.matrix.names):
+            table.setRowCount(len(self.matrix))
+            for i, mat in enumerate(list(self.matrix)):
                 item1 = QTableWidgetItem(mat)
                 item1.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                 table.setItem(i, 0, item1)
@@ -302,7 +304,7 @@ class RouteChoiceDialog(BaseDialog):
 
         # Check cutoff
         if not self.ln_cutoff.text().replace(".", "").isdigit():
-            self.error = "Probability cutoff needs to be a positive float value"
+            self.error = "Enter a route cost multiplier"
 
         # Check penalty
         if not self.penalty.text().replace(".", "").isdigit():
@@ -326,8 +328,8 @@ class RouteChoiceDialog(BaseDialog):
             self.error = "One of max. routes or max. depth has to be greater than 0"
 
         cutoff = float(self.ln_cutoff.text())
-        if cutoff > 1:
-            self.error = "Probability cutoff assumes values between 0.0 and 1.0"
+        if 0 < cutoff < 1:
+            self.error = "Enter a multiplier of at least 1, or 0 to disable the cutoff"
 
         penalty = float(self.penalty.text())
         if cob_algo == "bfsle with link penalization" and penalty <= 1.0:
@@ -354,7 +356,7 @@ class RouteChoiceDialog(BaseDialog):
                 self.error = "Check matrices inputs"
             elif not self.chb_use_all_matrices.isChecked() and not any(
                 self.tbl_array_cores.cellWidget(i, 1).findChildren(QCheckBox)[0].isChecked()
-                for i in range(len(self.matrix.names))
+                for i in range(len(list(self.matrix)))
             ):
                 self.error = "Check matrices inputs"
 
@@ -369,7 +371,7 @@ class RouteChoiceDialog(BaseDialog):
                 "max_routes": max_routes,
                 "max_depth": max_depth,
                 "penalty": penalty,
-                "cutoff_prob": cutoff,
+                **disutility_cutoff(cutoff),
                 "beta": float(self.ln_psl.text()),
                 "store_results": True,
             },
@@ -419,6 +421,10 @@ class RouteChoiceDialog(BaseDialog):
             return
 
         parameters = self.processing_parameters()
+        # Both project handles must see the results database when they open.
+        if self.job == "assign" or parameters[RouteChoiceAlgorithm.SELECT_LINKS]:
+            with self.project.results_connection:
+                pass
         self.worker_thread = ProcessingWorker(
             run_route_choice, parameters, self.project, self, zones=self.parameters.get("zones")
         )
@@ -430,7 +436,7 @@ class RouteChoiceDialog(BaseDialog):
         """Return Processing parameters from the dialog inputs."""
         algorithm = RouteChoiceAlgorithm
         cores = []
-        for index, core in enumerate(self.matrix.names):
+        for index, core in enumerate(list(self.matrix)):
             selected = self.chb_use_all_matrices.isChecked()
             if not selected:
                 selected = self.tbl_array_cores.cellWidget(index, 1).findChildren(QCheckBox)[0].isChecked()
@@ -463,7 +469,7 @@ class RouteChoiceDialog(BaseDialog):
             algorithm.MAX_ROUTES: self.parameters["kwargs"]["max_routes"],
             algorithm.MAX_DEPTH: self.parameters["kwargs"]["max_depth"],
             algorithm.PENALTY: self.parameters["kwargs"]["penalty"],
-            algorithm.CUTOFF: self.parameters["kwargs"]["cutoff_prob"],
+            algorithm.MAX_COST_MULTIPLIER: float(self.ln_cutoff.text()),
             algorithm.BETA: self.parameters["kwargs"]["beta"],
             algorithm.BLOCK_CENTROID_FLOWS: self.chb_check_centroids.isChecked(),
             algorithm.MATRIX_NAME: self.cob_matrices.currentText(),
@@ -489,6 +495,10 @@ class RouteChoiceDialog(BaseDialog):
 
     def signal_handler(self, val):
         if val[0] == "finished":
+            if self.worker_thread.error:
+                self.qgis_project.iface_error_message(self.worker_thread.error, self.tr("Route choice error"))
+                self.exit_procedure()
+                return
             res = self.worker_thread.rc.get_results()
             plot_results(res, self.parameters["node_from"], self.parameters["node_to"], self.link_layer)
             dlg2 = ExecuteSingleDialog(

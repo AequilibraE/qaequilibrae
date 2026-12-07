@@ -48,11 +48,13 @@ class ImpedanceMatrixDialog(BaseDialog):
                 self.cb_modes.addItem(f"{x[0]} ({x[1]})")
                 self.all_modes[f"{x[0]} ({x[1]})"] = x[1]
 
-        self.skimmeable_fields = self.project.network.skimmable_fields()
+        self.skimmeable_fields = self.project.tables.skimmable_fields()
         self.available_skims_table.setRowCount(len(self.skimmeable_fields))
         for i, q in enumerate(self.skimmeable_fields):
             self.cb_minimizing.addItem(q)
             self.available_skims_table.setItem(i, 0, QTableWidgetItem(q))
+        if "distance" in self.skimmeable_fields:
+            self.cb_minimizing.setCurrentText("distance")
 
     def removes_fields(self):
         table = self.available_skims_table
@@ -99,13 +101,11 @@ class ImpedanceMatrixDialog(BaseDialog):
         self.progress_label.setText("")
 
     def check_name_exists(self):
-        with self.project.db_connection as conn:
-            txt = self.line_matrix.text()
-            if not len(txt):
-                return False
-            if conn.execute("Select count(*) from matrices where name=?", [txt]).fetchone()[0]:
-                return False
-            return True
+        name = self.line_matrix.text().strip()
+        if not name:
+            return False
+        file_name = name if name.lower().endswith(".omx") else f"{name}.omx"
+        return not self.project.matrices.file_exists(file_name)
 
     def run_thread(self):
         self.worker_thread.finished.connect(self.job_finished_from_thread)

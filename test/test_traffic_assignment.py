@@ -1,3 +1,4 @@
+from dataclasses import replace
 from os.path import isfile
 from uuid import uuid4
 
@@ -7,29 +8,45 @@ import pandas as pd
 import pytest
 import yaml
 from qgis.PyQt.QtCore import QItemSelectionModel, Qt
+from qgis.core import QgsProcessingContext, QgsProcessingFeedback
 
 from qaequilibrae.modules.paths_procedures.traffic_assignment_dialog import TrafficAssignmentDialog
 
 from .utilities import get_test_data_path
 
 
-def test_nan_demand_is_replaced_with_zero(sf_project, qtbot, mocker):
+def build_assignment(dialog, feedback=None):
+    from qaequilibrae.modules.processing_provider.traffic_assignment_procedures import traffic_assignment as operation
+
+    dialog.cob_capacity.setCurrentText("capacity")
+    dialog.cob_ffttime.setCurrentText("free_flow_time")
+    for row, value in enumerate(("0.15", "4.0")):
+        dialog.tbl_vdf_parameters.cellWidget(row, 1).setText(value)
+    assert dialog.check_data(), dialog.error
+    algorithm = operation.RunTrafficAssignment()
+    algorithm.initAlgorithm()
+    config = algorithm._configuration(dialog.processing_parameters(), QgsProcessingContext())
+    return operation._build_assignment(dialog.project, config, feedback)
+
+
+def test_nan_demand_is_replaced_with_zero(sf_project):
     """A NaN in the demand matrix is zeroed for the assignment, and logged, without touching the file."""
     matrix_path = sf_project.project.project_base_path / "matrices" / "demand.omx"
     with omx.open_file(matrix_path, "a") as omx_file:
         omx_file["matrix"][0, 1] = np.nan
 
     dialog = TrafficAssignmentDialog(sf_project)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
     dialog.tbl_core_list.selectRow(0)
     dialog.cob_mode_for_class.setCurrentIndex(0)
     dialog.ln_class_name.setText("car")
-    warning = mocker.patch("qaequilibrae.modules.paths_procedures.traffic_assignment_dialog.logger.warning")
-
     dialog._create_traffic_class()
+    dialog.output_scenario_name.setText("nan_demand")
+    feedback = QgsProcessingFeedback()
+    assignment = build_assignment(dialog, feedback)
 
-    assert dialog.traffic_classes["car"].matrix.matrix_view[0, 1] == 0.0
-    warning.assert_called_once_with("Replaced 1 NaN demand value with zero in matrix 'demand_omx' (core(s): matrix).")
+    assert assignment.classes[0].demand["car"][0, 1] == 0.0
+    assert "Replaced NaN demand with zero for traffic class 'car'" in feedback.textLog()
     with omx.open_file(matrix_path, "r") as omx_file:
         assert np.isnan(omx_file["matrix"][0, 1])
     dialog.close()
@@ -102,8 +119,8 @@ def _available_skims(dialog):
     return [combo.itemText(i) for i in range(combo.count())]
 
 
-def _add_car_class(dialog, qtbot, name="car", core=0, mode=0):
-    dialog.cob_matrices.setCurrentText("demand")
+def _add_car_class(dialog, qtbot, name="car", core=0, mode=0, matrix="demand"):
+    dialog.cob_matrices.setCurrentText(matrix)
     dialog.tbl_core_list.selectRow(core)
     dialog.cob_mode_for_class.setCurrentIndex(mode)
     dialog.ln_class_name.setText(name)
@@ -138,11 +155,8 @@ def test_a_skim_already_added_is_no_longer_on_offer(sf_project, qtbot):
 def test_skim_options_are_per_class(sf_project, qtbot):
     """A field taken for one class is still available to the others."""
     dialog = TrafficAssignmentDialog(sf_project)
-    dialog.cob_matrices.setCurrentText("demand_mc")
-
-    _add_car_class(dialog, qtbot, name="car", core=0, mode=0)
-    dialog.cob_matrices.setCurrentText("demand_mc")
-    _add_car_class(dialog, qtbot, name="trucks", core=2, mode=4)
+    _add_car_class(dialog, qtbot, name="car", core=0, mode=0, matrix="demand_mc")
+    _add_car_class(dialog, qtbot, name="trucks", core=2, mode=4, matrix="demand_mc")
 
     dialog.cob_skim_class.setCurrentText("car")
     dialog.cob_skims_available.setCurrentText("distance")
@@ -161,12 +175,9 @@ def test_skim_options_are_per_class(sf_project, qtbot):
 def test_skims_and_classes_are_listed_alphabetically(sf_project, qtbot):
     """Classes, available fields and the skimming table are all ordered by name, not by when they were added."""
     dialog = TrafficAssignmentDialog(sf_project)
-    dialog.cob_matrices.setCurrentText("demand_mc")
-
     # Added in an order that is neither alphabetical nor reversed
-    _add_car_class(dialog, qtbot, name="trucks", core=2, mode=4)
-    dialog.cob_matrices.setCurrentText("demand_mc")
-    _add_car_class(dialog, qtbot, name="car", core=0, mode=0)
+    _add_car_class(dialog, qtbot, name="trucks", core=2, mode=4, matrix="demand_mc")
+    _add_car_class(dialog, qtbot, name="car", core=0, mode=0, matrix="demand_mc")
 
     classes = [dialog.cob_skim_class.itemText(i) for i in range(dialog.cob_skim_class.count())]
     assert classes == ["car", "trucks"]
@@ -196,11 +207,8 @@ def test_skims_and_classes_are_listed_alphabetically(sf_project, qtbot):
 def test_each_class_gets_its_own_band(sf_project, qtbot):
     """Neighbouring classes have to land on different shades for the blocks to read apart."""
     dialog = TrafficAssignmentDialog(sf_project)
-    dialog.cob_matrices.setCurrentText("demand_mc")
-
     for name, core, mode in [("car", 0, 0), ("motorcycles", 1, 5), ("trucks", 2, 4)]:
-        dialog.cob_matrices.setCurrentText("demand_mc")
-        _add_car_class(dialog, qtbot, name=name, core=core, mode=mode)
+        _add_car_class(dialog, qtbot, name=name, core=core, mode=mode, matrix="demand_mc")
 
     for class_name, field in [("trucks", "free_flow_time"), ("car", "distance"), ("trucks", "distance")]:
         dialog.cob_skim_class.setCurrentText(class_name)
@@ -572,7 +580,7 @@ def test_select_link_analysis(sf_project, qtbot, mocker):
 
     test_name = f"TestTrafficAssignment_SLA_{uuid4().hex[:6]}"
     dialog.output_scenario_name.setText(test_name)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
 
     # Traffic classes
     dialog.tbl_core_list.selectRow(0)
@@ -613,8 +621,7 @@ def test_select_link_analysis(sf_project, qtbot, mocker):
     dialog.run()
 
     matrices = dialog.project.matrices
-    matrices.update_database()
-    assert "select_link_analysis.omx" in matrices.list()["file_name"].tolist()
+    assert matrices.file_exists("select_link_analysis.omx")
 
     with dialog.project.results_connection as conn:
         results = [x[0] for x in conn.execute("SELECT name FROM sqlite_master WHERE type ='table'").fetchall()]
@@ -634,7 +641,7 @@ def test_link_removal(sf_project, qtbot):
 
     test_name = "TestTrafficAssignment_LinkRemoval"
     dialog.output_scenario_name.setText(test_name)
-    dialog.cob_matrices.setCurrentText("demand_omx")
+    dialog.cob_matrices.setCurrentText("demand")
 
     dialog.tbl_core_list.selectRow(0)
     dialog.cob_mode_for_class.setCurrentIndex(0)
@@ -667,8 +674,7 @@ def test_link_removal(sf_project, qtbot):
 
     project = sf_project.project
     matrices = project.matrices
-    matrices.update_database()
-    assert f"{test_name}_car" in matrices.list()["name"].values.tolist()
+    assert matrices.file_exists(f"{test_name}_car.omx")
 
     with project.results_connection as conn:
         results = pd.read_sql(f"Select link_id, PCE_tot from {test_name}", conn).set_index("link_id")
@@ -756,7 +762,7 @@ def test_fixed_cost_from_yaml(sf_project, qtbot, mocker):
 
     # ... so the class loaded after it must not inherit one
     assert not dialog.chb_fixed_cost.isChecked()
-    assert dialog.traffic_classes["motorcycle"].fixed_cost_field == ""
+    assert dialog.traffic_classes["motorcycle"].fixed_cost_field is None
 
     # And that distinction has to survive a round trip through the exporter
     saved_yaml = f"{sf_project.project.project_base_path}/fixed_cost_config.yml"
@@ -794,7 +800,7 @@ def test_mixed_case_from_yaml(sf_project, qtbot, mocker):
     qtbot.mouseClick(dialog.but_load_yaml, Qt.MouseButton.LeftButton)
 
     # Every option the config names in a different case still resolves to the project's own spelling
-    assert dialog.cob_matrices.currentText() == "demand_omx"
+    assert dialog.cob_matrices.currentText() == "demand"
     assert dialog.cob_fixed_cost.currentText() == "toll"
     assert dialog.cb_choose_algorithm.currentText() == "bfw"
     assert dialog.cob_capacity.currentText() == "capacity"
@@ -862,8 +868,7 @@ def test_select_links_from_yaml(sf_project, qtbot, mocker):
     dialog.run()
 
     matrices = dialog.project.matrices
-    matrices.update_database()
-    assert "select_link_analysis_from_yaml.omx" in matrices.list()["file_name"].tolist()
+    assert matrices.file_exists("select_link_analysis_from_yaml.omx")
 
     with sf_project.project.results_connection as conn:
         results = [x[0] for x in conn.execute("SELECT name FROM sqlite_master WHERE type ='table'").fetchall()]
@@ -904,7 +909,7 @@ def test_network_fix_is_picked_up_when_dialog_reopens(sf_project, qtbot):
     _configure_single_class(dialog, qtbot)
 
     dialog.run()
-    assert "NaN" in dialog.error
+    assert "Field capacity must contain positive finite values" in dialog.error
     assert not dialog.worker_thread.isRunning()
     assert dialog.processing_results is None
 
@@ -917,8 +922,8 @@ def test_network_fix_is_picked_up_when_dialog_reopens(sf_project, qtbot):
     dialog = TrafficAssignmentDialog(sf_project)
     _configure_single_class(dialog, qtbot)
 
-    graph = dialog.traffic_classes["car"].graph.graph
-    assert not pd.isna(graph["capacity"]).any()
+    dialog.run()
+    assert dialog.processing_results is not None, dialog.error
 
     dialog.close()
 
@@ -958,8 +963,7 @@ def test_single_class_from_python(sf_project, qtbot, mocker):
     dialog.max_iter.setText("25")
     dialog.rel_gap.setText("0.001")
 
-    dialog.traffic_classes["car"].set_fixed_cost("toll")
-    dialog.traffic_classes["car"].set_vot(2.5)
+    dialog.traffic_classes["car"] = replace(dialog.traffic_classes["car"], fixed_cost_field="toll", vot=2.5)
     dialog.class_excluded_links["car"] = [1]
     qtbot.mouseClick(dialog.but_save_python, Qt.MouseButton.LeftButton)  # Save configs in Python file
 
@@ -968,10 +972,10 @@ def test_single_class_from_python(sf_project, qtbot, mocker):
     project = sf_project.project
     from qaequilibrae.modules.processing_provider.traffic_assignment_procedures import traffic_assignment as operation
 
-    configure = mocker.spy(operation, "configure_traffic_assignment")
-    project.run.run_assignment()
-    assignment = configure.call_args.args[0]
-    assert assignment.max_iter == 25
+    configure = mocker.spy(operation, "_build_assignment")
+    project.run["run_assignment"]()
+    assignment = configure.spy_return
+    assert configure.call_args.args[1]["assignment"]["max_iter"] == 25
     assert assignment.classes[0].fixed_cost_field == "toll"
     assert assignment.classes[0].vot == 2.5
     with project.results_connection as connection:
@@ -1013,14 +1017,11 @@ def test_classes_reading_cores_of_the_same_name(sf_project, qtbot):
     dialog = TrafficAssignmentDialog(sf_project)
 
     add_class(dialog, qtbot, "demand", [0], "car")
-    add_class(dialog, qtbot, "demand_omx", [0], "van", mode_index=4)
+    add_class(dialog, qtbot, "demand", [0], "van", mode_index=4)
 
     assert dialog.class_cores == {"car": ["matrix"], "van": ["matrix"]}, "the cores picked are not remembered"
-    assert dialog.traffic_classes["car"].matrix.view_names == ["car"]
-    assert dialog.traffic_classes["van"].matrix.view_names == ["van"]
-
     dialog.output_scenario_name.setText(f"TestSameCore_{uuid4().hex[:6]}")
-    assert dialog.check_data(), dialog.error
+    assert {cls.name: list(cls.demand) for cls in build_assignment(dialog).classes} == {"car": ["car"], "van": ["van"]}
 
     dialog.close()
 
@@ -1032,7 +1033,8 @@ def test_a_class_reading_several_cores_prefixes_them(sf_project, qtbot):
     add_class(dialog, qtbot, "demand_mc", [0, 1], "car")
 
     assert dialog.class_cores["car"] == ["car", "motorcycle"]
-    assert dialog.traffic_classes["car"].matrix.view_names == ["car_car", "car_motorcycle"]
+    dialog.output_scenario_name.setText("multiple_cores")
+    assert list(build_assignment(dialog).classes[0].demand) == ["car_car", "car_motorcycle"]
 
     dialog.close()
 
@@ -1045,7 +1047,7 @@ def test_class_name_reused_or_empty_is_refused(sf_project, qtbot, second_name):
     add_class(dialog, qtbot, "demand", [0], "car")
     first = dialog.traffic_classes["car"]
 
-    add_class(dialog, qtbot, "demand_omx", [0], second_name, mode_index=4)
+    add_class(dialog, qtbot, "demand", [0], second_name, mode_index=4)
 
     assert list(dialog.traffic_classes) == ["car"]
     assert dialog.class_cores["car"] == ["matrix"]
@@ -1061,7 +1063,7 @@ def test_class_name_is_stripped(sf_project, qtbot):
     add_class(dialog, qtbot, "demand", [0], "  car  ")
 
     assert list(dialog.traffic_classes) == ["car"]
-    assert dialog.traffic_classes["car"].matrix.view_names == ["car"]
+    assert dialog.class_cores["car"] == ["matrix"]
 
     dialog.close()
 
@@ -1093,7 +1095,7 @@ def test_yaml_carries_the_core_the_matrix_knows(sf_project, qtbot, mocker):
     dialog = TrafficAssignmentDialog(sf_project)
 
     add_class(dialog, qtbot, "demand", [0], "car")
-    add_class(dialog, qtbot, "demand_omx", [0], "van", mode_index=4)
+    add_class(dialog, qtbot, "demand", [0], "van", mode_index=4)
     add_class(dialog, qtbot, "demand_mc", [0, 1], "multi", mode_index=4)
 
     dialog.output_scenario_name.setText("result_same_core")
@@ -1119,6 +1121,6 @@ def test_yaml_carries_the_core_the_matrix_knows(sf_project, qtbot, mocker):
     qtbot.mouseClick(reopened.but_load_yaml, Qt.MouseButton.LeftButton)
 
     assert reopened.class_cores == {"car": ["matrix"], "van": ["matrix"], "multi": ["car", "motorcycle"]}
-    assert reopened.traffic_classes["van"].matrix.view_names == ["van"]
+    assert reopened.traffic_classes["van"].matrix_name == "demand"
 
     reopened.close()

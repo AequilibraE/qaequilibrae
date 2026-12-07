@@ -1,4 +1,6 @@
 import pytest
+from aequilibrae import Project
+from aequilibrae.context import get_active_project
 from qgis.PyQt.QtCore import QThread
 
 from qaequilibrae.modules.common_tools.processing_worker import ProcessingWorker
@@ -43,3 +45,24 @@ def test_processing_worker_forwards_cancellation(qtbot):
     worker.wait()
     assert worker.result is True
     assert worker.error is None
+
+
+def test_processing_worker_reopens_the_active_scenario(qtbot, tmp_path):
+    with Project.create(tmp_path / "model") as gui_project:
+        gui_project.create_empty_scenario("alternative")
+        gui_project.use_scenario("alternative")
+
+        def runner(inputs, *, project, feedback):
+            assert project is not gui_project
+            with project.db_connection as conn:
+                assert conn.execute("SELECT 1").fetchone() == (1,)
+            return project.scenario.name
+
+        worker = ProcessingWorker(runner, {}, gui_project, None)
+        with qtbot.waitSignal(worker.finished):
+            worker.start()
+        worker.wait()
+
+        assert worker.error is None
+        assert worker.result == "alternative"
+        assert get_active_project() is gui_project

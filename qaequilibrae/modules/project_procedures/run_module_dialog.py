@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import QMessageBox
 
 from qaequilibrae.download_extra_packages_class import DownloadAll
 from qaequilibrae.modules.common_tools import BaseDialog, LiveLogBridge, LiveLogDialog
+from qaequilibrae.modules.processing_provider.project import open_project
 
 MESSAGE_TAG = "Model Run"
 
@@ -182,7 +183,7 @@ class RunModuleDialog(BaseDialog):
 
     def check_missing_packages(self):
         try:
-            self.items = list(self.project.run._fields)
+            self.items = list(self.project.run)
             self.cob_function.addItems(self.items)
             self.do_run = True
 
@@ -318,7 +319,12 @@ class RunModuleDialog(BaseDialog):
             self.qgis_project.iface_error_message(self.tr("Please check the Parameters file"))
             return
 
-        func = getattr(self.project.run, func_name)
+        # rc2 cannot attach the GUI handle to a results database first created by the worker.
+        try:
+            _ = self.project.results_connection
+        except Exception as error:
+            self.qgis_project.iface_error_message(str(error))
+            return
 
         self.but_run.setEnabled(False)
 
@@ -343,13 +349,15 @@ class RunModuleDialog(BaseDialog):
         outcome = {}
         self.task = QgsTask.fromFunction(
             self.tr("Running {}").format(func_name),
-            self._worker(func, outcome),
+            self._worker(func_name, outcome),
             on_finished=self._on_finished(func_name, outcome),
         )
         QgsApplication.taskManager().addTask(self.task)
 
-    def _worker(self, func, outcome):
+    def _worker(self, func_name, outcome):
         """Build the background callable without touching dialog state there."""
+        folder = self.project.root_scenario.base_path
+        scenario = self.project.scenario.name
         bridge = self.bridge
         running_msg = self.tr("Model running, please wait...")
         done_msg = self.tr("Model run finished!")
@@ -368,7 +376,8 @@ class RunModuleDialog(BaseDialog):
 
             try:
                 QgsMessageLog.logMessage(running_msg, MESSAGE_TAG, Qgis.MessageLevel.Info)
-                outcome["result"] = func()
+                with open_project(folder, scenario=scenario) as project:
+                    outcome["result"] = project.run[func_name]()
                 QgsMessageLog.logMessage(done_msg, MESSAGE_TAG, Qgis.MessageLevel.Info)
 
             except Exception:

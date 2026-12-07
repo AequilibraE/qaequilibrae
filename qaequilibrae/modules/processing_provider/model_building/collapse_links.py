@@ -29,15 +29,13 @@ class CollapseLinks(ProjectAlgorithm):
             raise QgsProcessingException(self.tr(f"Error parsing link IDs: {e}")) from e
 
         try:
-            with open_project(project_folder):
+            with open_project(project_folder) as project:
                 from aequilibrae.project.tools.network_simplifier import NetworkSimplifier
 
-                net = NetworkSimplifier()
+                net = NetworkSimplifier(project=project)
                 feedback.pushInfo("Collapsing links into nodes")
                 net.collapse_links_into_nodes(link_ids)
 
-                feedback.pushInfo("Saving network")
-                net.rebuild_network()
         except Exception as e:
             raise QgsProcessingException(self.tr(f"{project_folder} does not contain an AeqilibraE model: {e}")) from e
 

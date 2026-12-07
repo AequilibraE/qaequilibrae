@@ -5,26 +5,33 @@ from qaequilibrae.modules.project_procedures.adds_zones_dialog import AddZonesDi
 from .utilities import create_polygons_layer
 
 
-def test_add_zones_dialog(pt_project, qtbot):
+def test_add_zones_dialog(pt_no_feed, qtbot):
     _ = create_polygons_layer([97, 98, 99])
 
-    dialog = AddZonesDialog(pt_project)
+    dialog = AddZonesDialog(pt_no_feed)
     dialog.chb_add_centroids.setChecked(True)
 
     dialog.changed_layer()
     dialog.run()
 
-    qtbot.waitUntil(lambda: len(pt_project.project.zoning.all_zones()) == 3, timeout=3000)
+    qtbot.waitUntil(
+        lambda: {97, 98, 99}.issubset(zone.zone_id for zone in pt_no_feed.project.tables.zones), timeout=3000
+    )
+    assert dialog.worker_thread.error is None
 
-    assert len(pt_project.project.zoning.all_zones()) == 3
 
-
-def test_add_zones_procedure(pt_project):
+def test_add_zones_procedure(pt_no_feed):
     layer = create_polygons_layer([97, 98, 99])
 
-    corresp = {"zone_id": 0, "area": 0, "name": 0, "population": 0, "employment": 0}
-
-    action = AddZonesProcedure(qgis.utils.iface.mainWindow(), pt_project.project, layer, False, False, corresp)
+    action = AddZonesProcedure(
+        qgis.utils.iface.mainWindow(),
+        pt_no_feed.project,
+        layer,
+        False,
+        False,
+        {"zone_id": layer.fields().indexOf("zone_id")},
+    )
     action.doWork()
 
-    assert len(pt_project.project.zoning.all_zones()) == 3
+    assert action.error is None
+    assert {97, 98, 99}.issubset(zone.zone_id for zone in pt_no_feed.project.tables.zones)

@@ -1,6 +1,6 @@
 """Create desire lines from matrix flows."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from typing import Any, Protocol
 
 import numpy as np
@@ -28,10 +28,10 @@ from ..matrix import open_matrix
 class MatrixLike(Protocol):
     """Matrix data needed to create desire lines."""
 
-    view_names: Sequence[str] | None
     index: Any
 
-    def get_matrix(self, core: str) -> np.ndarray: ...
+    def __iter__(self) -> Iterator[str]: ...
+    def __getitem__(self, core: str) -> np.ndarray: ...
 
 
 def compute_desire_lines(
@@ -42,14 +42,14 @@ def compute_desire_lines(
     AB runs from the higher zone ID to the lower; BA runs in reverse. Flows for
     zones without centroids are excluded and reported separately.
     """
-    cores = list(matrix.view_names or ())
+    cores = list(matrix)
     if not cores:
-        raise ValueError("The matrix computational view contains no cores")
+        raise ValueError("The matrix contains no cores")
     index = np.asarray(matrix.index[:], dtype=np.int64)
     zones = index.shape[0]
     zone_position = {int(zone): position for position, zone in enumerate(index)}
 
-    core_matrices = {core: matrix.get_matrix(core) for core in cores}
+    core_matrices = {core: matrix[core] for core in cores}
     total = np.zeros((zones, zones), np.float64)
     for core_matrix in core_matrices.values():
         total += core_matrix
@@ -118,7 +118,7 @@ class DesireLines(ProcessingAlgorithm):
     OUTPUT = "OUTPUT"
     matrix: Any | None = None
 
-    def initAlgorithm(self, configuration: dict[str, Any] | None = None) -> None:
+    def initAlgorithm(self, configuration: dict[str | None, Any] | None = None) -> None:
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.ZONES, self.tr("Zone or centroid layer"), types=[Qgis.ProcessingSourceType.VectorAnyGeometry]
@@ -149,7 +149,7 @@ class DesireLines(ProcessingAlgorithm):
         )
 
     def processAlgorithm(
-        self, parameters: dict[str, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
+        self, parameters: dict[str | None, Any], context: QgsProcessingContext, feedback: QgsProcessingFeedback | None
     ) -> dict[str, Any]:
         if feedback is None:
             feedback = QgsProcessingFeedback()
