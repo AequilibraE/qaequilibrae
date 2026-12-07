@@ -34,11 +34,18 @@ jobs:
         run: ty check
 
   test_linux:
-    name: Test (Linux, QGIS 4)
+    name: Test (Linux, ${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Add the QGIS 4 LTR image here when we are ready to test both releases.
+        include:
+          - name: QGIS 4 latest
+            container: qgis/qgis:latest
     container:
-      image: qgis/qgis:latest
+      image: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@v7
 
@@ -61,9 +68,19 @@ jobs:
           python3 -m pytest --cov-report term-missing --cov=qaequilibrae test
 
   test_windows:
-    name: Test (Windows, QGIS 4)
+    name: Test (Windows, ${{ matrix.name }})
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Add the QGIS 4 LTR package and its matching Python launcher here when
+        # we are ready to test both releases.
+        include:
+          - name: QGIS 4 latest
+            package: qgis
+            python: python-qgis.bat
+            profile: QGIS4
 
     steps:
       - uses: actions/checkout@v7
@@ -72,7 +89,7 @@ jobs:
         id: qgis-version
         shell: pwsh
         run: |
-          $version = (choco info qgis --limit-output | Select-Object -First 1).Split('|')[1]
+          $version = (choco info ${{ matrix.package }} --limit-output | Select-Object -First 1).Split('|')[1]
           "qgis_version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Restore QGIS installation
@@ -86,18 +103,18 @@ jobs:
         if: steps.cache-qgis.outputs.cache-hit != 'true'
         uses: crazy-max/ghaction-chocolatey@v4
         with:
-          args: install qgis -y
+          args: install ${{ matrix.package }} -y
 
       - name: Run plugin tests
         shell: pwsh
         run: |
           $qgisPath = (Get-ChildItem -Path "C:\Program Files" -Filter "QGIS*" -Directory).FullName
-          & .\ci\test_windows.ps1 -QgisPython "$qgisPath\bin\python-qgis.bat" -TestReport "$env:GITHUB_WORKSPACE\test-results\junit.xml"
+          & .\ci\test_windows.ps1 -QgisPython "$qgisPath\bin\${{ matrix.python }}" -TestReport "$env:GITHUB_WORKSPACE\test-results\junit.xml"
 
       - name: Upload Windows test report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-test-report-QGIS4
+          name: windows-test-report-${{ matrix.profile }}
           path: test-results/junit.xml
           if-no-files-found: warn
