@@ -1,27 +1,147 @@
 ---
-title: "QGIS"
-toc: false
+pagetitle: "AequilibraE for QGIS"
+description: "Build transport networks, run traffic and transit assignments, and map the results in QGIS."
+page-layout: custom
+sidebar: false
 ---
 
-**Useful links**: [Contributing to AequilibraE for QGIS](development/softwaredevelopment.qmd) | [Plugin internationalization (i18n)](development/i18n.qmd) | [Support & Sponsors](development/support.qmd) | [Cite us!](development/citation.qmd)
+::: {.ae-home}
+
+<section class="ae-hero" aria-labelledby="hero-title">
+<div class="ae-wrap ae-hero__grid">
+<div class="ae-hero__text">
+<h1 id="hero-title">AequilibraE for QGIS</h1>
+<p class="ae-hero__lede">QAequilibraE is a QGIS plugin for transport modeling. You can build networks, run traffic and transit assignments, and map the results in QGIS.</p>
+
+::: {.ae-row .ae-hero__actions}
+[Getting started](getting_started.qmd){.ae-btn .ae-btn--primary}
+[Browse the menus](#menus-title){.ae-btn .ae-btn--outline}
+:::
+
+</div>
+<img class="ae-hero__art" src="images/flow-map-graphite.svg" width="640" height="360" alt="">
+</div>
+</section>
+
+<section class="ae-section" aria-labelledby="install-title">
+<div class="ae-wrap">
+<h2 id="install-title">Installation</h2>
+
+If you use macOS, install the [required build tools](macos_installation.qmd) first.
+
+::: {.ae-steps}
+1. In QGIS, open **Plugins › Manage and Install Plugins**.
+2. In the **All** tab, search for **QAequilibraE**. Select it and click **Install Plugin**.
+3. When the plugin asks to download its dependencies, select **Yes**.
+:::
+
+[QGIS plugin listing](https://plugins.qgis.org/plugins/qaequilibrae/){.ae-more}
+[Development version](getting_started.qmd#plugin_repository){.ae-more}
+
+</div>
+</section>
+
+<section class="ae-section ae-section--modules" aria-labelledby="menus-title">
+<div class="ae-wrap">
+<h2 id="menus-title">AequilibraE menus</h2>
+
+The [menu guide](menus_in_detail.qmd) uses the Sioux Falls example project.
+
+::::: {.ae-cards cols="4"}
+::: {.ae-card icon="timetable" title="Project" href="menus_in_detail/project.qmd"}
+Open a project, create a scenario, or view the log.
+:::
+
+::: {.ae-card icon="network" title="Model building" href="menus_in_detail/model_building.qmd"}
+Build a network from OpenStreetMap or QGIS layers. Add zones and centroid connectors.
+:::
+
+::: {.ae-card icon="matrix" title="Data" href="menus_in_detail/data.qmd"}
+Add link types and modes, or import matrices.
+:::
+
+::: {.ae-card icon="truck" title="Routing" href="menus_in_detail/routing.qmd"}
+Find a tour through selected stops with the traveling salesman tool.
+:::
+
+::: {.ae-card icon="zone" title="Trip distribution" href="menus_in_detail/trip_distribution.qmd"}
+Calibrate a gravity model or adjust a trip matrix with iterative proportional fitting.
+:::
+
+::: {.ae-card icon="travel-time" title="Path computation" href="menus_in_detail/path_computation.qmd"}
+Find shortest paths and calculate travel time or distance between zones.
+:::
+
+::: {.ae-card icon="car" title="Traffic assignment" href="menus_in_detail/traffic_assignment.qmd"}
+Run a traffic assignment from the dialog or a YAML file.
+:::
+
+::: {.ae-card icon="route" title="Route choice" href="menus_in_detail/route_choice.qmd"}
+Generate route alternatives and run select link or sub-area analysis.
+:::
+
+::: {.ae-card icon="bus" title="Transit" href="menus_in_detail/transit.qmd"}
+Import a GTFS feed, calculate transit skims, or run a transit assignment.
+:::
+
+::: {.ae-card icon="assignment" title="Mapping tools" href="menus_in_detail/mapping_tools.qmd"}
+Map desire lines and link volumes, or compare scenarios.
+:::
+
+::: {.ae-card icon="intersection" title="Options" href="menus_in_detail/options.qmd"}
+Choose whether to split links at nodes as you digitize.
+:::
+
+:::::
+
+</div>
+</section>
+
+<section class="ae-section" aria-labelledby="docs-title">
+<div class="ae-wrap">
+<h2 id="docs-title">More QGIS documentation</h2>
+
+::::: {.ae-cards}
+::: {.ae-card title="Installation guide" href="getting_started.qmd"}
+Follow the installation steps with screenshots.
+:::
+
+::: {.ae-card title="Processing tools" href="processing_provider.qmd"}
+Run tools from the Processing Toolbox or combine them in the QGIS Model Designer.
+:::
+
+::: {.ae-card title="FAQs" href="faqs.qmd"}
+Troubleshoot installation or report a bug.
+:::
+
+:::::
+
+::: {.ae-row}
+[Contributing](development/softwaredevelopment.qmd){.ae-more}
+[Translations](development/i18n.qmd){.ae-more}
+[Support and sponsors](development/support.qmd){.ae-more}
+[Citation](development/citation.qmd){.ae-more}
+:::
+
+</div>
+</section>
+
+<section class="ae-section ae-section--last" aria-labelledby="more-title">
+<div class="ae-wrap">
+<h2 id="more-title">AequilibraE resources</h2>
 
 ::::: {.ae-cards cols="2"}
-::: {.ae-card title="Getting Started" href="getting_started.qmd"}
-New to AequilibraE? Don't know how to install the plugin or just feeling lost?
-Get started here!
+::: {.ae-card title="Technical documentation" href="https://www.aequilibrae.com/latest/technical/index.html"}
+The AequilibraE data model and modeling methods.
 :::
 
-::: {.ae-card title="Menus in Detail" href="menus_in_detail.qmd"}
-An in-depth guide to modeling with AequilibraE, including the concepts that guide
-its development and user experience.
+::: {.ae-card title="Python package" href="https://www.aequilibrae.com/latest/python/index.html"}
+Examples and API reference for the Python package.
 :::
 
-::: {.ae-card title="Processing Provider" href="processing_provider.qmd"}
-Want to enhance your experience with AequilibraE?
-Dive into our processing provider tools!
-:::
-
-::: {.ae-card title="Frequently Asked Questions" href="faqs.qmd"}
-Any problems? Check out our FAQs!
-:::
 :::::
+
+</div>
+</section>
+
+:::

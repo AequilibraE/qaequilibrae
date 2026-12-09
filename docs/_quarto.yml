@@ -1,6 +1,8 @@
 project:
   type: website
   output-dir: _site
+  resources:
+    - assets/**
   render:
     - "index.qmd"
     - "qgis/**/*.qmd"
@@ -78,6 +80,7 @@ format:
     css:
       - theme/tokens.css
       - theme/components.css
+      - theme/splash.css
     highlight-style:
       light: theme/highlight-light.theme
       dark: theme/highlight-dark.theme

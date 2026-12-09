@@ -1,52 +1,44 @@
 ---
-title: "Getting Started"
+title: Getting started with QGIS
+description: Install QAequilibraE and open the Sioux Falls example in QGIS.
 ---
 
-In this section we describe how you can install AequilibraE's QGIS plugin.
-
-::: {.callout-note}
-The recommendations on this page are as current as of August 2026.
-:::
+Install the QAequilibraE plugin and open the bundled Sioux Falls model. You do not need to prepare network layers or a trip matrix.
 
 ## Installation
 
-AequilibraE is available from the QGIS plugin repository, and we recommend you
-download it using the instructions below.
+If you use macOS, follow the [macOS installation instructions](macos_installation.qmd) before you install the plugin dependencies.
 
 ### Step-by-step installation
 
-The steps for installing AequilibraE are the same as for any QGIS plugin.
-Go to the Plugins panel and click on **Manage and Install Plugins**.
+1. In QGIS, open **Plugins → Manage and Install Plugins**.
 
+   ::: {#fig_plugins_menu}
+   ![](images/getting_started/getting_started_1.png){fig-alt="QGIS Plugins menu with Manage and Install Plugins highlighted" fig-align="center"}
+   :::
 
-::: {#fig_plugins_menu}
-![](images/getting_started/getting_started_1.png){fig-alt="First step" fig-align="center"}
-:::
+2. In the **All** tab, search for **QAequilibraE**. Select it and click **Install Plugin**.
 
-In the tab *All*, search for QAequilibraE.
+   ![](images/getting_started/getting_started_2.png){fig-alt="QAequilibraE in the QGIS plugin manager" fig-align="center"}
 
-![](images/getting_started/getting_started_2.png){fig-alt="Second step" fig-align="center"}
+3. If the plugin asks to download dependencies, select **Yes**. Wait for the installation to finish.
 
-After selecting the plugin installation, you will be faced with the question of whether you
-want to download its dependencies, which are required for using most of the
-features. This is necessary because AequilibraE's algorithms rely on compiled
-extensions, but it is against the QGIS's community guidelines to upload binaries
-to the repository.
+   ![](images/getting_started/getting_started_3.png){fig-alt="Prompt to download the QAequilibraE dependencies" fig-align="center"}
 
-![](images/getting_started/getting_started_3.png){fig-alt="Third step" fig-align="center"}
+The plugin needs these dependencies to run its modeling tools. If setup fails, see the [FAQs](faqs.qmd).
 
-If you select to download the packages, QGIS will freeze for a few seconds before
-showing the image below.
+## Open the Sioux Falls example
 
-![](images/getting_started/getting_started_4.png){fig-alt="Fourth step" fig-align="center"}
+1. In the QAequilibraE panel, open **Project → Create example**.
+2. Select the Sioux Falls model and choose an output location for the project.
+3. Click **Create**. The plugin opens the project and lists its layers in the **Project** tab.
 
-Otherwise, a message warning about installation problems will be shown, and your
-plugin will be non-functional.
+See [Create example](menus_in_detail/project.qmd#create_example) for a screenshot of the dialog.
 
-On macOS, install the build tools before you accept the dependency installation prompt.
-Read [macOS installation](macos_installation.qmd) for the required tools and settings.
+## What to try next
 
-![](images/getting_started/getting_started_5.png){fig-alt="Fifth step" fig-align="center"}
+- [Run a traffic assignment](menus_in_detail/traffic_assignment.qmd#traffic_assignment_workflow) using one of the example’s demand matrices.
+- [Map the results](menus_in_detail/mapping_tools.qmd) or browse the [menu guide](menus_in_detail.qmd) for other tools.
 
 
 ## Plugin Repository {#plugin_repository}
