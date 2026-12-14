@@ -119,16 +119,13 @@ def check_rendered_html(errors: list[str]) -> tuple[int, int, int]:
                         errors.append(f"Missing same-page anchor #{fragment} in {rel_html}")
                 continue
 
-            if not path_part.endswith(".html"):
-                continue
-
             target = (html_path.parent / path_part).resolve()
             link_count += 1
             if not target.is_file() or not target.is_relative_to(SITE_ROOT.resolve()):
                 errors.append(f"Broken internal link in {rel_html}: {href!r}")
                 continue
 
-            if fragment:
+            if fragment and target.suffix == ".html":
                 target_parser = parsed.get(target)
                 if target_parser is None:
                     target_parser = PageParser()
