@@ -27,6 +27,7 @@ website:
     - id: qgis
       title: "AequilibraE for QGIS"
       style: docked
+      collapse-level: 1
       contents:
         - text: "Overview"
           href: qgis/index.qmd
