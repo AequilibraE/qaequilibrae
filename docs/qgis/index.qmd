@@ -84,9 +84,10 @@ If you use macOS, follow the [macOS setup instructions](macos_installation.qmd) 
 </div>
 
 <div style="flex: 3; min-width: 0;">
-<div class="ratio ratio-16x9 rounded overflow-hidden" style="border: 1px dashed var(--line-strong); background: var(--surface-raised); color: var(--ink-muted);">
-<div class="d-flex align-items-center justify-content-center px-3 text-center">QGIS screenshot or GIF</div>
-</div>
+<figure class="m-0">
+<img class="img-fluid rounded border w-100" src="images/qgis-interface.png" width="2217" height="1731" loading="lazy" decoding="async" alt="Brisbane network in QGIS with the AequilibraE panel on the left and the Processing Toolbox on the right.">
+<figcaption class="mt-2">The map shows network nodes and link types in central Brisbane. <a href="images/qgis-interface.png" aria-label="View the QGIS interface at full size">View full size</a></figcaption>
+</figure>
 </div>
 </div>
 </div>
