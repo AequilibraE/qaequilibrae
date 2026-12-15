@@ -68,7 +68,7 @@ the network. Later, we estimate a set of future demand vectors which are going t
 of a future year assignnment.
 
 This workflow is based on the AequilibraE Python 
-[Forecast example](../../python/examples/traffic_assignment/forecasting.ipynb).
+[Forecast example](https://www.aequilibrae.com/latest/python/examples/traffic_assignment/forecasting.html).
 
 Before running the trip distribution procedures, we encourage you to run the 
 [traffic assignment procedure](traffic_assignment.qmd#traffic_assignment_workflow) for the base-year.

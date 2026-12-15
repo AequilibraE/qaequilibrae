@@ -1,27 +1,290 @@
 ---
-title: "QGIS"
-toc: false
+pagetitle: "AequilibraE for QGIS"
+description: "Use the QAequilibraE plugin to build transport models, run traffic and transit assignments, and map the results in QGIS."
+page-layout: custom
+sidebar: false
 ---
 
-**Useful links**: [Contributing to AequilibraE for QGIS](development/softwaredevelopment.qmd) | [Plugin internationalization (i18n)](development/i18n.qmd) | [Support & Sponsors](development/support.qmd) | [Cite us!](development/citation.qmd)
+::: {.ae-home}
+
+<section class="ae-hero py-5" aria-labelledby="hero-title">
+<div class="ae-wrap ae-hero__grid">
+<div class="ae-hero__text">
+<h1 id="hero-title">AequilibraE for QGIS</h1>
+<p class="ae-hero__lede">Use the QAequilibraE plugin to build a transport network, assign trips, and map the results alongside your existing QGIS layers.</p>
+
+::: {.ae-row .ae-hero__actions}
+[Open the Sioux Falls example](getting_started.qmd#open-the-sioux-falls-example){.ae-btn .ae-btn--primary}
+[Modeling tools](#features-title){.ae-btn .ae-btn--outline}
+:::
+
+</div>
+<img class="ae-hero__art" src="images/flow-map-graphite.svg" width="640" height="360" alt="">
+</div>
+</section>
+
+<section class="ae-section ae-section--modules py-5" aria-labelledby="docs-title">
+<div class="ae-wrap">
+<h2 id="docs-title">QGIS documentation</h2>
+
+::::: {.ae-cards cols="4"}
+::: {.ae-card title="Installation guide" href="getting_started.qmd"}
+Install the plugin and open the bundled Sioux Falls example.
+:::
+
+::: {.ae-card title="Menu guide" href="menus_in_detail.qmd"}
+Look up commands in the AequilibraE menu.
+:::
+
+::: {.ae-card title="Processing tools" href="processing_provider.qmd"}
+Use AequilibraE tools in the Processing Toolbox, in batch jobs, or in Model Designer.
+:::
+
+::: {.ae-card title="FAQs" href="faqs.qmd"}
+Get help installing behind a firewall or reporting a bug.
+:::
+
+:::::
+
+<h3 id="install-title" class="h4 mt-4 mb-3">Install the plugin</h3>
+
+If you use macOS, follow the [macOS setup instructions](macos_installation.qmd) first.
+
+::: {.ae-steps}
+1. In QGIS, open **Plugins › Manage and Install Plugins**.
+2. In the **All** tab, search for **QAequilibraE**. Select it and click **Install Plugin**.
+3. If the plugin asks to download dependencies, click **Yes**.
+:::
+
+</div>
+</section>
+
+<section class="py-5 border-top border-bottom" style="background: var(--surface-sunken);" aria-labelledby="features-title">
+<div class="ae-wrap">
+<h2 id="features-title">Work with a transport model in QGIS</h2>
+
+<div class="d-flex flex-column flex-lg-row gap-4 gap-lg-5 align-items-lg-center">
+<div class="d-grid gap-3" style="flex: 2; min-width: 0;">
+<p>Open the AequilibraE menu to edit a network or run an assignment. The Processing Toolbox also lets you use AequilibraE tools in a QGIS model.</p>
+
+<div>
+<h3 class="h5 mt-0 mb-2">Build a network</h3>
+<p>Start with OpenStreetMap or your own layers. You can edit links, add travel modes, and connect zones to the network.</p>
+</div>
+
+<div>
+<h3 class="h5 mt-0 mb-2">Model travel demand</h3>
+<p>Calculate travel times and distances between zones. Import a trip matrix or use a gravity model to estimate how many trips people make from one zone to another.</p>
+</div>
+
+<div>
+<h3 class="h5 mt-0 mb-2">Assign trips to the network</h3>
+<p>Estimate the traffic each road carries or the routes travelers are likely to take. For public transport, build the network from a GTFS feed and assign passengers to it.</p>
+</div>
+</div>
+
+<div style="flex: 3; min-width: 0;">
+<figure class="m-0">
+<img class="img-fluid rounded border w-100" src="images/qgis-interface.png" width="2217" height="1731" loading="lazy" decoding="async" alt="Brisbane network in QGIS with the AequilibraE panel on the left and the Processing Toolbox on the right.">
+<figcaption class="mt-2">The map shows network nodes and link types in central Brisbane. <a href="images/qgis-interface.png" aria-label="View the QGIS interface at full size">View full size</a></figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+
+<section class="py-5" aria-labelledby="qgis-workflow-title">
+<div class="ae-wrap">
+<h2 id="qgis-workflow-title">Combine tools in Model Designer</h2>
+
+<div class="d-flex flex-column flex-md-row gap-4 gap-lg-5 align-items-md-center">
+<div style="flex: 2; min-width: 0;">
+<h3 class="mt-0 mb-3">Find the shallowest path</h3>
+<p class="mb-3">QGIS reads the elevation at each road node from a terrain raster and calculates the slope of each link. AequilibraE uses those slopes as travel costs and finds the route with the lowest total.</p>
+<p class="mb-3">Save the model as a <code>.model3</code> file. You can reuse it for a new pair of endpoints or run several pairs in a batch.</p>
+
+[Build the shallowest-path model](processing_provider.qmd#processing_model_designer){.ae-more}
+
+</div>
+<div style="flex: 3; min-width: 0;">
+
+```{=html}
+<div id="qgis-model-gallery" class="ae-carousel carousel rounded border overflow-hidden" role="region" aria-roledescription="carousel" aria-label="Shallowest-path model">
+<div class="carousel-inner" aria-live="polite">
+<div class="carousel-item active" role="group" aria-roledescription="slide" aria-label="1 of 2: Model graph">
+<figure class="m-0">
+<img src="images/processing_provider/model-designer-demo.png" width="2468" height="670" loading="lazy" decoding="async" alt="A QGIS Model Designer graph connects elevation sampling, attribute joins, slope calculation, and shortest path.">
+<figcaption class="p-3"><strong>Model graph</strong><br>The model passes the slope of each link to the shortest-path tool. <a href="images/processing_provider/model-designer-demo.png" aria-label="View the QGIS model graph at full size">View full size</a></figcaption>
+</figure>
+</div>
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="2 of 2: Run dialog">
+<figure class="m-0">
+<img src="images/processing_provider/shallowest-path.png" width="978" height="853" loading="lazy" decoding="async" alt="QGIS Processing dialog with fields for the elevation raster, link and node layers, and endpoint IDs.">
+<figcaption class="p-3"><strong>Run dialog</strong><br>Choose the terrain raster, road layers, and endpoints for each run. <a href="images/processing_provider/shallowest-path.png" aria-label="View the QGIS run dialog at full size">View full size</a></figcaption>
+</figure>
+</div>
+</div>
+<div class="d-flex align-items-center justify-content-between border-top px-2 py-2">
+<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-target="#qgis-model-gallery" data-bs-slide="prev" aria-label="Previous slide">&#8592;</button>
+<div class="carousel-indicators">
+<button type="button" data-bs-target="#qgis-model-gallery" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Show Model graph" title="Model graph">1</button>
+<button type="button" data-bs-target="#qgis-model-gallery" data-bs-slide-to="1" aria-label="Show Run dialog" title="Run dialog">2</button>
+</div>
+<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-target="#qgis-model-gallery" data-bs-slide="next" aria-label="Next slide">&#8594;</button>
+</div>
+</div>
+```
+</div>
+</div>
+</div>
+</section>
+
+<section class="py-5 border-top border-bottom" style="background: var(--surface-sunken);" aria-labelledby="qgis-mapping-title">
+<div class="ae-wrap">
+<h2 id="qgis-mapping-title">Map and compare model results</h2>
+
+<div class="d-flex flex-column flex-md-row gap-4 gap-lg-5 align-items-md-center">
+<div style="flex: 2; min-width: 0;">
+<p class="mb-3">Explore the Brisbane network by link type or traffic class. Compare morning and evening peak volumes to see where traffic shifts throughout the day.</p>
+<p class="mb-3">In QGIS Print Layout, add a legend and export your map.</p>
+
+[Mapping tools guide](menus_in_detail/mapping_tools.qmd){.ae-more}
+
+</div>
+<div class="order-md-first" style="flex: 3; min-width: 0;">
+
+```{=html}
+<style>
+.ae-carousel {
+  background: var(--surface-raised);
+}
+.ae-carousel .carousel-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Reserve space for the tallest slide, including wrapped captions or code. */
+.ae-carousel .carousel-item {
+  display: block;
+  grid-area: 1 / 1;
+  float: none;
+  margin: 0;
+  visibility: hidden;
+}
+.ae-carousel .carousel-item.active {
+  visibility: visible;
+}
+.ae-carousel .carousel-indicators {
+  position: static;
+  margin: 0;
+  gap: .25rem;
+}
+.ae-carousel .carousel-indicators button {
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  text-indent: 0;
+  opacity: 1;
+}
+.ae-carousel .carousel-indicators button.active,
+.ae-carousel .carousel-indicators button:hover {
+  border-color: currentColor;
+  color: var(--ink);
+}
+.ae-carousel figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: white;
+}
+#qgis-map-gallery img {
+  aspect-ratio: 3507 / 2480;
+}
+.ae-carousel figcaption {
+  margin: 0;
+}
+</style>
+<div id="qgis-map-gallery" class="ae-carousel carousel rounded border overflow-hidden" role="region" aria-roledescription="carousel" aria-label="QGIS maps">
+<div class="carousel-inner" aria-live="polite">
+<div class="carousel-item active" role="group" aria-roledescription="slide" aria-label="1 of 4: Link types">
+<figure class="m-0">
+<img src="images/mapping_tools/link-types.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Roads, walkways, cycleways, rail, shared paths, and water transit along the Brisbane River.">
+<figcaption class="p-3"><strong>Link types</strong><br>Different line styles distinguish the six types of links in the network. <a href="images/mapping_tools/link-types.png" aria-label="View the link types map at full size">View full size</a></figcaption>
+</figure>
+</div>
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="2 of 4: Traffic classes">
+<figure class="m-0">
+<img src="images/mapping_tools/traffic-classes.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Bicycle, car, ferry, transit, and walking routes around the Kurilpa Bridge in Brisbane.">
+<figcaption class="p-3"><strong>Traffic classes</strong><br>Colored lines show which traffic classes can use each link. <a href="images/mapping_tools/traffic-classes.png" aria-label="View the traffic classes map at full size">View full size</a></figcaption>
+</figure>
+</div>
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="3 of 4: Stacked bandwidth">
+<figure class="m-0">
+<img src="images/mapping_tools/stacked-bandwidth.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Blue and orange bands show morning and evening traffic volumes near the Brisbane Cricket Ground.">
+<figcaption class="p-3"><strong>Stacked bandwidth</strong><br>Wider bands represent more traffic, measured in passenger car equivalents (PCE). <a href="images/mapping_tools/stacked-bandwidth.png" aria-label="View the stacked bandwidth map at full size">View full size</a></figcaption>
+</figure>
+</div>
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="4 of 4: Scenario change">
+<figure class="m-0">
+<img src="images/mapping_tools/scenario-change.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Map of the difference between morning and evening peak traffic volumes near the Brisbane River.">
+<figcaption class="p-3"><strong>Scenario change</strong><br>Color shows the difference between peaks. Line width shows the average volume. <a href="images/mapping_tools/scenario-change.png" aria-label="View the scenario change map at full size">View full size</a></figcaption>
+</figure>
+</div>
+</div>
+<div class="d-flex align-items-center justify-content-between border-top px-2 py-2">
+<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-target="#qgis-map-gallery" data-bs-slide="prev" aria-label="Previous slide">&#8592;</button>
+<div class="carousel-indicators">
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Show Link types" title="Link types">1</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="1" aria-label="Show Traffic classes" title="Traffic classes">2</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="2" aria-label="Show Stacked bandwidth" title="Stacked bandwidth">3</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="3" aria-label="Show Scenario change" title="Scenario change">4</button>
+</div>
+<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-target="#qgis-map-gallery" data-bs-slide="next" aria-label="Next slide">&#8594;</button>
+</div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".ae-carousel").forEach((element) => {
+    bootstrap.Carousel.getOrCreateInstance(element, {interval: false});
+  });
+});
+</script>
+```
+
+</div>
+</div>
+</div>
+</section>
+
+<section class="ae-section--last pt-5" aria-labelledby="more-title">
+<div class="ae-wrap">
+<h2 id="more-title">Methods and resources</h2>
 
 ::::: {.ae-cards cols="2"}
-::: {.ae-card title="Getting Started" href="getting_started.qmd"}
-New to AequilibraE? Don't know how to install the plugin or just feeling lost?
-Get started here!
+::: {.ae-card title="Concepts" href="https://www.aequilibrae.com/latest/concepts/index.html"}
+Read about the data model, assignment methods, and validation results.
 :::
 
-::: {.ae-card title="Menus in Detail" href="menus_in_detail.qmd"}
-An in-depth guide to modeling with AequilibraE, including the concepts that guide
-its development and user experience.
+::: {.ae-card title="Python package" href="https://www.aequilibrae.com/latest/python/index.html"}
+Use the same modeling methods in your own Python scripts.
 :::
 
-::: {.ae-card title="Processing Provider" href="processing_provider.qmd"}
-Want to enhance your experience with AequilibraE?
-Dive into our processing provider tools!
-:::
-
-::: {.ae-card title="Frequently Asked Questions" href="faqs.qmd"}
-Any problems? Check out our FAQs!
-:::
 :::::
+
+::: {.ae-row}
+[Contributing](development/softwaredevelopment.qmd){.ae-more}
+[Translations](development/i18n.qmd){.ae-more}
+[Support and sponsors](development/support.qmd){.ae-more}
+[Citation](development/citation.qmd){.ae-more}
+:::
+
+</div>
+</section>
+
+:::
