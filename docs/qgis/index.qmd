@@ -145,7 +145,7 @@ If you use macOS, follow the [macOS setup instructions](macos_installation.qmd) 
 
 <div class="d-flex flex-column flex-md-row gap-4 gap-lg-5 align-items-md-center">
 <div style="flex: 2; min-width: 0;">
-<p class="mb-3">Compare two assignments to see which roads gain or lose traffic. Map a single route to follow it through the network, or use desire lines to show trips between zones.</p>
+<p class="mb-3">Explore the Brisbane network by link type or traffic class. Compare morning and evening peak volumes to see where traffic shifts throughout the day.</p>
 <p class="mb-3">In QGIS Print Layout, add a legend and export your map.</p>
 
 [Mapping tools guide](menus_in_detail/mapping_tools.qmd){.ae-more}
@@ -203,52 +203,47 @@ If you use macOS, follow the [macOS setup instructions](macos_installation.qmd) 
   object-fit: contain;
   background: white;
 }
+#qgis-map-gallery img {
+  aspect-ratio: 3507 / 2480;
+}
 .ae-carousel figcaption {
   margin: 0;
 }
 </style>
 <div id="qgis-map-gallery" class="ae-carousel carousel rounded border overflow-hidden" role="region" aria-roledescription="carousel" aria-label="QGIS maps">
 <div class="carousel-inner" aria-live="polite">
-<div class="carousel-item active" role="group" aria-roledescription="slide" aria-label="1 of 4: Car route">
+<div class="carousel-item active" role="group" aria-roledescription="slide" aria-label="1 of 4: Link types">
 <figure class="m-0">
-<div class="ratio ratio-16x9 rounded overflow-hidden" style="border: 1px dashed var(--line-strong); background: var(--surface-raised); color: var(--ink-muted);">
-<div class="d-flex align-items-center justify-content-center px-3 text-center">QGIS screenshot or GIF</div>
-</div>
-<figcaption class="p-3"><strong>Car route</strong></figcaption>
+<img src="images/mapping_tools/link-types.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Roads, walkways, cycleways, rail, shared paths, and water transit along the Brisbane River.">
+<figcaption class="p-3"><strong>Link types</strong><br>Different line styles distinguish the six types of links in the network. <a href="images/mapping_tools/link-types.png" aria-label="View the link types map at full size">View full size</a></figcaption>
 </figure>
 </div>
-<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="2 of 4: Traffic volumes">
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="2 of 4: Traffic classes">
 <figure class="m-0">
-<div class="ratio ratio-16x9 rounded overflow-hidden" style="border: 1px dashed var(--line-strong); background: var(--surface-raised); color: var(--ink-muted);">
-<div class="d-flex align-items-center justify-content-center px-3 text-center">QGIS screenshot or GIF</div>
-</div>
-<figcaption class="p-3"><strong>Traffic volumes</strong></figcaption>
+<img src="images/mapping_tools/traffic-classes.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Bicycle, car, ferry, transit, and walking routes around the Kurilpa Bridge in Brisbane.">
+<figcaption class="p-3"><strong>Traffic classes</strong><br>Colored lines show which traffic classes can use each link. <a href="images/mapping_tools/traffic-classes.png" aria-label="View the traffic classes map at full size">View full size</a></figcaption>
 </figure>
 </div>
-<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="3 of 4: Desire lines">
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="3 of 4: Stacked bandwidth">
 <figure class="m-0">
-<div class="ratio ratio-16x9 rounded overflow-hidden" style="border: 1px dashed var(--line-strong); background: var(--surface-raised); color: var(--ink-muted);">
-<div class="d-flex align-items-center justify-content-center px-3 text-center">QGIS screenshot or GIF</div>
-</div>
-<figcaption class="p-3"><strong>Desire lines</strong></figcaption>
+<img src="images/mapping_tools/stacked-bandwidth.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Blue and orange bands show morning and evening traffic volumes near the Brisbane Cricket Ground.">
+<figcaption class="p-3"><strong>Stacked bandwidth</strong><br>Wider bands represent more traffic, measured in passenger car equivalents (PCE). <a href="images/mapping_tools/stacked-bandwidth.png" aria-label="View the stacked bandwidth map at full size">View full size</a></figcaption>
 </figure>
 </div>
-<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="4 of 4: Scenario differences">
+<div class="carousel-item" role="group" aria-roledescription="slide" aria-label="4 of 4: Scenario change">
 <figure class="m-0">
-<div class="ratio ratio-16x9 rounded overflow-hidden" style="border: 1px dashed var(--line-strong); background: var(--surface-raised); color: var(--ink-muted);">
-<div class="d-flex align-items-center justify-content-center px-3 text-center">QGIS screenshot or GIF</div>
-</div>
-<figcaption class="p-3"><strong>Scenario differences</strong></figcaption>
+<img src="images/mapping_tools/scenario-change.png" width="3507" height="2480" loading="lazy" decoding="async" alt="Map of the difference between morning and evening peak traffic volumes near the Brisbane River.">
+<figcaption class="p-3"><strong>Scenario change</strong><br>Color shows the difference between peaks. Line width shows the average volume. <a href="images/mapping_tools/scenario-change.png" aria-label="View the scenario change map at full size">View full size</a></figcaption>
 </figure>
 </div>
 </div>
 <div class="d-flex align-items-center justify-content-between border-top px-2 py-2">
 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-target="#qgis-map-gallery" data-bs-slide="prev" aria-label="Previous slide">&#8592;</button>
 <div class="carousel-indicators">
-<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Show Car route" title="Car route">1</button>
-<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="1" aria-label="Show Traffic volumes" title="Traffic volumes">2</button>
-<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="2" aria-label="Show Desire lines" title="Desire lines">3</button>
-<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="3" aria-label="Show Scenario differences" title="Scenario differences">4</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Show Link types" title="Link types">1</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="1" aria-label="Show Traffic classes" title="Traffic classes">2</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="2" aria-label="Show Stacked bandwidth" title="Stacked bandwidth">3</button>
+<button type="button" data-bs-target="#qgis-map-gallery" data-bs-slide-to="3" aria-label="Show Scenario change" title="Scenario change">4</button>
 </div>
 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-target="#qgis-map-gallery" data-bs-slide="next" aria-label="Next slide">&#8594;</button>
 </div>
